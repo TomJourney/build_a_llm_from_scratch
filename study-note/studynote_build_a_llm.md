@@ -2,6 +2,8 @@
 
 本文总结自《从零构建大模型》
 
+源代码地址： [https://github.com/rasbt/LLMs-from-scratch/tree/main/ch02/01_main-chapter-code](https://github.com/rasbt/LLMs-from-scratch/tree/main/ch02/01_main-chapter-code)
+
 ---
 
 # 【1】理解大语言模型
@@ -121,6 +123,173 @@ GPT 最初是由 OpenAI 的 Radford 等人在论文“Improving Language Underst
 
 
 ## 【2.1】理解词嵌入
+
+<font color=red>嵌入定义</font>：把数据转换为向量的过程; 
+
+- 不同数据格式需要使用不同的嵌入模型；
+- <font color=red>嵌入的本质</font>是将离散对象（如单词、图像甚至整个文档）映射到连续向量空间中的点，其主 要目的是将非数值的数据转换为神经网络可以处理的格式;
+
+### 【2.1.1】嵌入技术
+
+尽管词嵌入是文本嵌入中最常见的形式，但也存在针对句子、段落乃至整个文档的嵌入技 术。
+
+句子嵌入或段落嵌入在检索增强生成（retrieval-augmented generation）领域非常流行。
+
+- 通过 将生成（如生成文本）与检索（如搜索外部知识库）相结合，检索增强生成能够在生成过程中引 入与上下文相关的外部信息，
+
+### 【2.1.2】词嵌入 
+
+目前，人们已经开发出多种算法和框架来生成词嵌入，其中 <font color=red> word2vec </font>是早期最流行的方法 之一。
+
+- 通过训练神经网络架构，word2vec 实现了根据目标词预测上下文，或根据上下文预测目标 词，从而生成词嵌入。word2vec 的核心思想是，出现在相似上下文中的词往往具有相似的含义
+
+![image-20261130214537936](../study-note/pic/0203.png)
+
+词嵌入维度：可以从一维到数千维不等。更高的维度有助于捕捉到更细微的 关系；
+
+接下来，了解为大语言模型准备嵌入向量的过程，包括将<font color=red>文本分割为单词、将单词转换为词元，以及将词元转化为嵌入向量</font>。
+
+<br>
+
+## 【2.2】文本分词（如何将文本分割为独立词元）
+
+把输入文本分割为独立词元； 
+
+- 词元既可以是单个单词，也可以是包括标点符号在内的特殊字符；
+
+![image-20261130214917171](../study-note/pic/0204.png)
+
+### 【2.2.1】分词实践
+
+为了训练大语言模型，我们将使用 Edith Wharton 的短篇小说 The Verdict 作为分词文本。
+
+【test0201_p19_tokenizer.py】
+
+```python
+with open("the-verdict.txt", "r", encoding="utf-8") as f:
+    raw_text = f.read()
+print("total number of charaters:", len(raw_text))
+print(raw_text[:99])
+
+# total number of charaters: 20479
+# I HAD always thought Jack Gisburn rather a cheap genius--though a good fellow enough--so it was no 
+```
+
+【目标】
+
+- 将这篇包含 20 479 个字符的短篇小说分割为独立的单词和特殊字符，以便在后续 章节中将它们转换为嵌入向量，进而用于大语言模型训练；
+
+### 【2.2.2】分割文本
+
+以简单的文本为例，通过使用 re.split 命令并配合适当的语法，我们可以按照空白字符分 割文本：
+
+【test0202_p21_split_text.py-分割文本】
+
+```python
+import re
+
+with open("the-verdict.txt", "r", encoding="utf-8") as f:
+    raw_text = f.read()
+print("total number of charaters:", len(raw_text))
+print(raw_text[:99])
+
+# 根据标点符号分词
+preprocessed = re.split(r'([,.:;?_!"()\']|--|\s)', raw_text)
+preprocessed = [item.strip() for item in preprocessed if item.strip()]
+print(len(preprocessed))
+print(preprocessed[:30])
+
+# 4690
+# ['I', 'HAD', 'always', 'thought', 'Jack', 'Gisburn', 'rather', 'a', 'cheap', 'genius', '--', 'though', 'a', 'good', 'fellow', 'enough', '--', 'so', 'it', 'was', 'no', 'great', 'surprise', 'to', 'me', 'to', 'hear', 'that', ',', 'in']
+```
+
+<br>
+
+## 【2.3】将词元转换为词元ID 
+
+把这些词元从 Python 字符串转换为整数表示，以生成词元 ID（token ID）。 这一过程是将词元 ID 转换为嵌入向量前的必经步骤。
+
+为了将先前生成的词元映射到词元 ID，首先需要构建一张词汇表。
+
+![image-20261130221205240](../study-note/pic/0206.png)
+
+### 【2.3.1】构建词汇表 
+
+【构建词汇表代码-test0203_p22_vocab_build.py】
+
+```python
+import re
+
+with open("the-verdict.txt", "r", encoding="utf-8") as f:
+    raw_text = f.read()
+
+# 根据标点符号分词
+preprocessed = re.split(r'([,.:;?_!"()\']|--|\s)', raw_text)
+preprocessed = [item.strip() for item in preprocessed if item.strip()]
+print(preprocessed[:5]) # ['I', 'HAD', 'always', 'thought', 'Jack']
+
+# 构建词汇表： 去重， 排序
+all_words = sorted(set(preprocessed))
+vocab_size = len(all_words)
+print(vocab_size) # 1130
+print(all_words[:5]) # ['!', '"', "'", '(', ')']
+
+# 创建词元到整数的映射
+print("========== 创建词元到整数的映射 ==========")
+vocab = {token:integer for integer,token in enumerate(all_words)}
+for i, item in enumerate(vocab.items()):
+ print(item)
+ if i >= 5:
+    break
+
+# ('!', 0)
+# ('"', 1)
+# ("'", 2)
+# ('(', 3)
+# (')', 4)
+# (',', 5)
+```
+
+### 【2.3.2】 使用词汇表把新文本转为词元id 
+
+![image-20261130221952990](../study-note/pic/0207.png)
+
+#### 【实现一个完整的分词器类】
+
+此类包含一个用于将文本分词的 encode 方法， 并通过词汇表将字符串映射到整数，以生成词元 ID。此外，我们还将实现一个 decode 方法，执 行从整数到字符串的反向映射，将词元 ID 还原回文本
+
+【文本分词器-test0203_p24_tokenizer.py】
+
+```python
+import re
+
+
+class SimpleTokenizerV1:
+    def __init__(self, vocab):
+        self.str_to_int = vocab
+        self.int_to_str = {i: s for s, i in vocab.items()}
+
+    # 编码
+    def encode(self, text):
+        preprocessed = re.split(r'([,.?_!"()\']|--|\s)', text)
+        preprocessed = [
+            item.strip() for item in preprocessed if item.strip()
+        ]
+        ids = [self.str_to_int[s] for s in preprocessed]
+        return ids
+
+    # 解码
+    def decode(self, ids):
+        text = " ".join([self.int_to_str[i] for i in ids])
+        text = re.sub(r'\s+([,.?!"()\'])', r'\1', text)
+        return text
+```
+
+【文本分词器测试-】
+
+
+
+
 
 
 
