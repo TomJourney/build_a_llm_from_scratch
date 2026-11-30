@@ -9,8 +9,10 @@ def new_vocab():
     preprocessed = [item.strip() for item in preprocessed if item.strip()]
 
     # 构建词汇表： 去重， 排序
-    all_words = sorted(set(preprocessed))
-    vocab_size = len(all_words)
+    all_tokens = sorted(list(set(preprocessed)))
+
+    # 添加特殊词元
+    all_tokens.extend(["<|endoftext|>", "<|unk|>"])
 
     # 创建词元到整数的映射
-    return {token:integer for integer,token in enumerate(all_words)}
+    return {token: integer for integer, token in enumerate(all_tokens)}

@@ -308,19 +308,153 @@ print(tokenizer.decode(ids))
 # " It' s the last he painted, you know," Mrs. Gisburn said with pardonable pride.
 ```
 
+【词汇表生成器-test0203_p22_vocab_builder.py】
 
+```python
+import re
 
+def new_vocab():
+    with open("the-verdict.txt", "r", encoding="utf-8") as f:
+        raw_text = f.read()
 
+    # 根据标点符号分词
+    preprocessed = re.split(r'([,.:;?_!"()\']|--|\s)', raw_text)
+    preprocessed = [item.strip() for item in preprocessed if item.strip()]
 
+    # 构建词汇表： 去重， 排序
+    all_words = sorted(set(preprocessed))
+    vocab_size = len(all_words)
 
+    # 创建词元到整数的映射
+    return {token:integer for integer,token in enumerate(all_words)}
+```
 
+<br>
 
+---
 
+## 【2.4】引入特殊上下文词元
 
+<font color=red>处理未知词元</font>：为了处理未知单词，需要对分词器进行必要修改； 接下来，我们将探讨如何通过引入特 殊上下文词元，来增强模型对上下文和其他相关信息的理解；
 
+- 修改 2.3 节中实现的词汇表和分词器 SimpleTokenizerV2， 以支持两个新词元——<|unk|>和<|endoftext|> 。
 
+![image-20261201065004191](../study-note/pic/0209.png)
 
+可以修改分词器，使其在遇到词汇表中不存在的单词时，使用特殊词元<|unk|>代替。 
 
+我们还会在不相关的文本之间插入特殊词元。
+
+- 例如，在训练类 GPT 大语言模型时，如果 使用多个独立的文档或图书作为训练材料，那么通常会在每个文档或图书的开头插入一个词元， 以区分前一个文本源
+
+![image-20261201065253047](../study-note/pic/0210.png)
+
+### 【2.4.1】把特殊词元添加到词汇表后的新分词器
+
+这两个特殊词元和<|endoftext|>添加到词汇表； 形成新的分词器，如下
+
+#### 【新词汇表-test0203_p22_vocab_builder.py】
+
+```python
+import re
+
+def new_vocab():
+    with open("the-verdict.txt", "r", encoding="utf-8") as f:
+        raw_text = f.read()
+
+    # 根据标点符号分词
+    preprocessed = re.split(r'([,.:;?_!"()\']|--|\s)', raw_text)
+    preprocessed = [item.strip() for item in preprocessed if item.strip()]
+
+    # 构建词汇表： 去重， 排序
+    all_tokens = sorted(list(set(preprocessed)))
+
+    # 添加特殊词元
+    all_tokens.extend(["<|endoftext|>", "<|unk|>"])
+
+    # 创建词元到整数的映射
+    return {token: integer for integer, token in enumerate(all_tokens)}
+```
+
+#### 【新分词器-添加了特殊词元-test0203_p24_tokenizer_v2.py】
+
+<font color=red>新分词器</font>： 能够处理未知单词的文本分词器；
+
+```python
+import re
+
+# 把特殊词元添加到词汇表后的新分词器
+class SimpleTokenizerV2:
+    def __init__(self, vocab):
+        self.str_to_int = vocab
+        self.int_to_str = {i: s for s, i in vocab.items()}
+
+    # 编码
+    def encode(self, text):
+        preprocessed = re.split(r'([,.:;?_!"()\']|--|\s)', text)
+        preprocessed = [
+            item.strip() for item in preprocessed if item.strip()
+        ]
+        # 使用 <|unk|> 替换未知单词
+        preprocessed = [item if item in self.str_to_int else "<|unk|>" for item in preprocessed]
+        ids = [self.str_to_int[s] for s in preprocessed]
+        return ids
+
+    # 解码
+    def decode(self, ids):
+        text = " ".join([self.int_to_str[i] for i in ids])
+        # 移除特定标点符号前的空格
+        text = re.sub(r'\s+([,.:;?!"()\'])', r'\1', text)
+        return text
+```
+
+【test0203_p24_tokenizer_v2_test.py-测试新分词器】
+
+```python
+from src.chapter02.test0203_p22_vocab_builder import new_vocab
+from src.chapter02.test0203_p24_tokenizer_v2 import SimpleTokenizerV2
+
+# 基于词汇表实现编码与解码-测试案例
+# 创建词汇表
+myVocab = new_vocab()
+tokenizer = SimpleTokenizerV2(myVocab)
+
+# 测试带有特殊词元的分词器效果
+print("\n========== 测试带有特殊词元的分词器效果 ==========")
+text1 = "Hello, do you like tea?"
+text2 = "In the sunlit terraces of the palace."
+text = " <|endoftext|> ".join((text1, text2))
+print(text) # Hello, do you like tea? <|endoftext|> In the sunlit terraces of the palace.
+
+# 使用新分词器编码
+print(tokenizer.encode(text))
+
+# 使用新分词器解码
+print(tokenizer.decode(tokenizer.encode(text)))
+# <|unk|>, do you like tea? <|endoftext|> In the sunlit terraces of the <|unk|>.
+```
+
+<br>
+
+<font color=red> BPE 分词器</font>：GPT 模型的分词器也不使用<|unk|>词元来处理超出词汇表范围的单词，而是使用 BPE 分词器将单词拆解为子词单元； 
+
+<br>
+
+---
+
+## 【2.5】BPE分词器 
+
+<font color=red>BPE分词器</font>： 把单词拆解为子词单元；
+
+- BPE 分词器用于训练大语言模型，比 如 GPT-2、GPT-3 和 ChatGPT 的原始模型。
+- 具体实现： Python 开源库 <font color=red>tiktoken</font>，它基于 Rust 的源代码非常高效地实现了 BPE 算法。
+  - 安装 tiktoken库， pip install tiktoken 
+
+ tiktoken库安装后，可以按照以下方式实例化 tiktoken 中的 BPE 分词器； 
+
+```python
+tokenizer = tiktoken.get_encoding("gpt2")
+```
 
 
 
