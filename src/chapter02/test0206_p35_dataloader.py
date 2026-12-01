@@ -32,9 +32,8 @@ def create_data_loader_v1(txt, batch_size=4, max_length=256, stride=128, shuffle
     )
     return dataloader
 
-
 # 读取verdict小说
-print("\n\n=== 读取verdict小说，并用自定义分词器BPE分词")
+print("\n\n=== 使用数据加载器： 读取verdict小说，并用自定义分词器BPE分词")
 with open(Path(BusiIoUtils.get_root_dir(), "..", "file", "the-verdict.txt")) as f:
     raw_text = f.read()
 
@@ -42,38 +41,30 @@ print(raw_text[:10])
 # I HAD alwa
 
 # 创建基于BPE分词器的数据加载器
-data_loader = create_data_loader_v1(raw_text, batch_size=1, max_length=4, stride=1, shuffle=False)
+data_loader = create_data_loader_v1(raw_text, batch_size=1, max_length=10, stride=1, shuffle=False)
 # 把dataloader转为python迭代器， 以通过python内置的next()获取下一个条目
 data_iter = iter(data_loader)
+
 # 获取下一个条目
 # first_batch包含两个张量： 第一个张量存储输入词元id， 第二个张量存储目标词元id
 first_batch = next(data_iter)
 print("first_batch = ", first_batch)
 # first_batch =  [tensor([[  40,  367, 2885, 1464]]), tensor([[ 367, 2885, 1464, 1807]])]
+# first_batch =  [tensor([[   40,   367,  2885,  1464,  1807,  3619,   402,   271, 10899,  2138]]), tensor([[  367,  2885,  1464,  1807,  3619,   402,   271, 10899,  2138,   257]])]
 print("\n\n===通过自定义数据加载器(BPE分词器)对应的迭代器获取加载数据集的下一个条目")
 
 # 使用大于1的批次大小(批次大小是超参数，这里设置为8)
-data_loader2 = create_data_loader_v1(raw_text, batch_size=8, max_length=4, stride=4, shuffle=False)
+print("\n========== 使用大于1的批次大小(批次大小是超参数，这里设置为8) ")
+# 步幅 stride：决定了批次之间输入位移量， 模拟了滑动窗口方法
+data_loader2 = create_data_loader_v1(raw_text, batch_size=2, max_length=4, stride=2, shuffle=False)
 data_iter2 = iter(data_loader2)
 # next(data_iter2)： 加载的数据集的第一个条目包含两个张量： 第一个张量存储输入词元id， 第二个张量存储目标词元id
 inputs, targets = next(data_iter2)
 print("输入词元id=inputs = \n", inputs)
 print("目标词元id=targets = \n", targets)
 # 输入词元id=inputs =
-#  tensor([[   40,   367,  2885,  1464],
-#         [ 1807,  3619,   402,   271],
-#         [10899,  2138,   257,  7026],
-#         [15632,   438,  2016,   257],
-#         [  922,  5891,  1576,   438],
-#         [  568,   340,   373,   645],
-#         [ 1049,  5975,   284,   502],
-#         [  284,  3285,   326,    11]])
+#  tensor([[  40,  367, 2885, 1464],
+#         [2885, 1464, 1807, 3619]])
 # 目标词元id=targets =
-#  tensor([[  367,  2885,  1464,  1807],
-#         [ 3619,   402,   271, 10899],
-#         [ 2138,   257,  7026, 15632],
-#         [  438,  2016,   257,   922],
-#         [ 5891,  1576,   438,   568],
-#         [  340,   373,   645,  1049],
-#         [ 5975,   284,   502,   284],
-#         [ 3285,   326,    11,   287]])
+#  tensor([[ 367, 2885, 1464, 1807],
+#         [1464, 1807, 3619,  402]])

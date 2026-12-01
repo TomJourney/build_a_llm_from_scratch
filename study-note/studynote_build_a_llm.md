@@ -456,6 +456,363 @@ print(tokenizer.decode(tokenizer.encode(text)))
 tokenizer = tiktoken.get_encoding("gpt2")
 ```
 
+### 【2.5.1】使用BPE分词器分词
+
+#### 【test0205_p29_bpe_tokenizer.py】使用bpe分词器分词
+
+```python
+from importlib.metadata import version
+import tiktoken
+
+print("tiktoken version=" , version("tiktoken"))
+# tiktoken version= 0.14.0
+
+print("\n\n=== 使用BPE分词器 ")
+# 获取BPE分词器
+bpeTokenizer = tiktoken.get_encoding("gpt2")
+rawText = (
+    "hello, do you like tea? <|endoftext|> in the sunlit terraces"
+    "of sumunknownPlace."
+)
+
+tokenIds = bpeTokenizer.encode(rawText, allowed_special={"<|endoftext|>"})
+print(tokenIds)
+```
+
+#### 【test0205_p29_diy_bpe_tokenizer.py】bpe分词器分词后解码还原文本
+
+```python
+import os
+import tiktoken
+from pathlib import Path
+
+tiktoken_cache_dir = str(Path("..", "tiktoken", ".tiktoken"))
+os.environ["TIKTOKEN_CACHE_DIR"] = tiktoken_cache_dir
+
+print("\n\n=== 使用BPE分词器 ")
+# 获取BPE分词器
+bpeTokenizer = tiktoken.get_encoding("gpt2")
+rawText = (
+    "hello, do you like tea? <|endoftext|> in the sunlit terraces"
+    "of sumunknownPlace."
+)
+
+tokenIds = bpeTokenizer.encode(rawText, allowed_special={"<|endoftext|>"})
+print(tokenIds)
+
+# 把tokenId转为字符串 -- 解码
+print("\n\n===把tokenId转为字符串 -- 解码")
+decodeResult = bpeTokenizer.decode(tokenIds)
+print(decodeResult)
+```
+
+<br>
+
+### 【2.5.2】BPE分词器原理
+
+BPE 分词器可以正确地编码和解码未知单词，比如“someunknownPlace”。BPE 分词 器是如何做到在不使用<|unk|>词元的前提下处理任何未知词汇的呢；
+
+<font color=red>BPE 算法的原理</font>：是将不在预定义词汇表中的单词分解为更小的子词单元甚至单个字符，从而 能够处理词汇表之外的单词。因此，得益于 BPE 算法，如果分词器在分词过程中遇到不熟悉的 单词，它可以将其表示为子词词元或字符序列；
+
+- BPE 通过将频繁出现的字符合 并为子词，再将频繁出现的子词合并为单词，来迭代地构建词汇表。
+
+![image-20261201194014348](../study-note/pic/0211.png)
+
+将未知单词分解为单个字符的能力确保了分词器以及用其训练的大语言模型能够处理任何 文本，即使文本中包含训练数据中不存在的单词。
+
+<br>
+
+## 【2.6】使用滑动窗口进行数据采样
+
+为了生成大语言模型的嵌入向量，<font color=red>接下来的步骤是生成用于训练模型的输入-目标对</font>。
+
+大语言模型通过预测文本序列的下一个单 词来进行预训练， 如下图。
+
+![image-20261201194507923](../study-note/pic/0212.png)
+
+### 【2.6.1】基于滑动窗口的数据加载器
+
+数据加载器：使用滑动窗口（sliding window）方法从训练数据集中提取 图 2-12 所示的输入-目标对；
+
+【test0206_p31_slide_window_data_input_target_pair.py】
+
+创建用于大模型训练的输入-目标对
+
+```python
+import os
+from pathlib import Path
+
+import tiktoken
+
+from src.utils import BusiIoUtils
+
+tiktoken_cache_dir = str(Path("..", "tiktoken", ".tiktoken"))
+os.environ["TIKTOKEN_CACHE_DIR"] = tiktoken_cache_dir
+
+print("\n\n=== 使用BPE分词器 ")
+# 获取BPE分词器
+bpeTokenizer = tiktoken.get_encoding("gpt2")
+
+# 读取verdict小说
+print("\n\n=== 读取verdict小说，并用自定义分词器分词")
+with open(Path(BusiIoUtils.get_root_dir(), "..", "file", "the-verdict.txt")) as f:
+    raw_text = f.read()
+encoded_text = bpeTokenizer.encode(raw_text)
+print(len(encoded_text))
+# 5145
+
+# 截取前50个词元
+encode_sample = encoded_text[50:]
+
+# 创建下一个单词预测任务的输入-目标对
+context_size = 4  # 滑动窗口大小=4
+x = encode_sample[:context_size]
+y = encode_sample[1:context_size + 1]
+print(f"x:{x}")
+print(f"y:      {y}")
+# x:[290, 4920, 2241, 287]
+# y:      [4920, 2241, 287, 257]
+
+# 处理多个预测任务
+print("\n\n===处理多个预测任务，输出词元id")
+for i in range(1, context_size + 1):
+    context = encode_sample[:i]
+    desired = encode_sample[i]
+    print(context, "---->", desired)
+# [290] ----> 4920
+# [290, 4920] ----> 2241
+# [290, 4920, 2241] ----> 287
+# [290, 4920, 2241, 287] ----> 257
+
+# 处理多个预测任务 => (用于大模型训练的输入-目标对创建好了)
+print("\n\n===处理多个预测任务，输出词元id解码后的词元")
+for i in range(1, context_size + 1):
+    context = encode_sample[:i]
+    desired = encode_sample[i]
+    print(bpeTokenizer.decode(context), "---->", bpeTokenizer.decode([desired]))
+# and ---->  established
+# and established ---->  himself
+# and established himself ---->  in
+# and established himself in ---->  a
+```
+
+<br>
+
+### 【2.6.2】数据加载器
+
+<font color=red>数据加载器</font>：会遍历输入数据集，并将输入和目标以 PyTorch 张量的形式返回，这些 PyTorch 张量可以被视为多维数组。具体来说，我们的目标是返回两个张量：一个是包含大语言 模型所见的文本输入的输入张量，另一个是包含大语言模型需要预测的目标词元的目标张量； 如图2-13所示； 
+
+![image-20261201203954964](../study-note/pic/0213.png)
+
+【注意】为了实现高效的数据加载器，我们将使用 PyTorch 内置的 Dataset 类和 DataLoader 类。
+
+#### 【一个用于批处理输入和目标的数据集-test0206_p33_dataset.py】
+
+```python
+import torch
+from torch.utils.data import Dataset, DataLoader
+
+# 一个用于批处理输入和目标的数据集
+class GPTDatasetV1(Dataset):
+    def __init__(self, txt, tokenizer, max_length, stride):
+        self.input_ids = []
+        self.target_ids = []
+        # 对全部文本进行分词
+        token_ids = tokenizer.encode(txt)
+
+        # 使用滑动窗口将文本划分为长度为 max_length 的 重叠序列
+        for i in range(0, len(token_ids) - max_length, stride):
+            input_chunk = token_ids[i:i + max_length]
+            target_chunk = token_ids[i + 1: i + max_length + 1]
+            self.input_ids.append(torch.tensor(input_chunk))
+            self.target_ids.append(torch.tensor(target_chunk))
+
+    # 返回数据集的总行数
+    def __len__(self):
+        return len(self.input_ids)
+
+    # 返回数据集的指定行
+    def __getitem__(self, idx):
+        return self.input_ids[idx], self.target_ids[idx]
+```
+
+<br>
+
+#### 【用于批量生成输入-目标对的数据加载器-test0206_p35_dataloader.py】
+
+```python
+import os
+from pathlib import Path
+import tiktoken
+from src.chapter02.GPTDatasetV1 import GPTDatasetV1 as Diy_GPTDatasetV1
+from src.utils import BusiIoUtils
+import torch
+from torch.utils.data import Dataset, DataLoader
+
+tiktoken_cache_dir = str(Path("..", "tiktoken", ".tiktoken"))
+os.environ["TIKTOKEN_CACHE_DIR"] = tiktoken_cache_dir
+
+print("\n\n=== 使用BPE分词器： tiktoken.get_encoding(\"gpt2\") ")
+# 获取BPE分词器
+bpeTokenizer = tiktoken.get_encoding("gpt2")
+
+
+# 创建数据加载器
+def create_data_loader_v1(txt, batch_size=4, max_length=256, stride=128, shuffle=True, drop_last=True,
+                          num_workers=0):
+    # 初始化分词器
+    tokenizer = tiktoken.get_encoding("gpt2")
+    # 创建数据集
+    dataset = Diy_GPTDatasetV1(txt, tokenizer, max_length, stride)
+    dataloader = DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=shuffle,
+        # 如果drop_last为True，且批次大小小于指定的batch_size,则会删除最后一批，以防止在训练期间出现损失剧增
+        drop_last=drop_last,
+        # 用于预处理的cpu进程数
+        num_workers=num_workers
+    )
+    return dataloader
+
+# 读取verdict小说
+print("\n\n=== 使用数据加载器： 读取verdict小说，并用自定义分词器BPE分词")
+with open(Path(BusiIoUtils.get_root_dir(), "..", "file", "the-verdict.txt")) as f:
+    raw_text = f.read()
+
+print(raw_text[:10])
+# I HAD alwa
+
+# 创建基于BPE分词器的数据加载器
+data_loader = create_data_loader_v1(raw_text, batch_size=1, max_length=10, stride=1, shuffle=False)
+# 把dataloader转为python迭代器， 以通过python内置的next()获取下一个条目
+data_iter = iter(data_loader)
+
+# 获取下一个条目
+# first_batch包含两个张量： 第一个张量存储输入词元id， 第二个张量存储目标词元id
+first_batch = next(data_iter)
+print("first_batch = ", first_batch)
+# first_batch =  [tensor([[  40,  367, 2885, 1464]]), tensor([[ 367, 2885, 1464, 1807]])]
+# first_batch =  [tensor([[   40,   367,  2885,  1464,  1807,  3619,   402,   271, 10899,  2138]]), tensor([[  367,  2885,  1464,  1807,  3619,   402,   271, 10899,  2138,   257]])]
+print("\n\n===通过自定义数据加载器(BPE分词器)对应的迭代器获取加载数据集的下一个条目")
+
+# 使用大于1的批次大小(批次大小是超参数，这里设置为8)
+print("\n========== 使用大于1的批次大小(批次大小是超参数，这里设置为8) ")
+# 步幅 stride：决定了批次之间输入位移量， 模拟了滑动窗口方法
+data_loader2 = create_data_loader_v1(raw_text, batch_size=2, max_length=4, stride=2, shuffle=False)
+data_iter2 = iter(data_loader2)
+# next(data_iter2)： 加载的数据集的第一个条目包含两个张量： 第一个张量存储输入词元id， 第二个张量存储目标词元id
+inputs, targets = next(data_iter2)
+print("输入词元id=inputs = \n", inputs)
+print("目标词元id=targets = \n", targets)
+# 输入词元id=inputs =
+#  tensor([[  40,  367, 2885, 1464],
+#         [2885, 1464, 1807, 3619]])
+# 目标词元id=targets =
+#  tensor([[ 367, 2885, 1464, 1807],
+#         [1464, 1807, 3619,  402]])
+```
+
+参数解释：
+
+- 批次大小-batch_size： pytorch张量第1层维度数； 
+- 最大长度-max_length： pytorch张量第2层维度数； 
+- 步幅-stride：批次之间输入的位移量， 模拟了滑动窗口方法；如图2-14所示。
+
+![image-20261201212729195](../study-note/pic/0214.png)
+
+<br>
+
+---
+
+## 【2.7】创建词元嵌入 
+
+为大语言模型训练准备输入文本的最后一步是将词元 ID 转换为嵌入向量，如图 2-15 所示。 
+
+<font color=red>初始阶段</font>：必须用随机值初始化这些嵌入权重，这是大语言模型学习的起点。
+
+![image-20261201213040602](../study-note/pic/0215.png)
+
+### 【2.7.1】为大模型训练准备输入文本步骤总结
+
+为大模型训练准备输入文本步骤总结：
+
+- 文本分词；
+- 词元转换为词元id；
+- <font color=red>词元嵌入</font>：词元id转换为嵌入向量；
+
+### 【2.7.2】词元id转换为嵌入向量的工作原理
+
+假设有 4 个 ID 分别 为 2、3、5 和 1 的输入词元：
+
+```python
+input_ids = torch.tensor([2, 3, 5, 1])
+```
+
+假设我们有一张仅包含 6 个单词的小型词汇表，并且想要创建维度为 3 的嵌入；
+
+```python
+vocab_size = 6
+output_dim = 3
+```
+
+利用 vocab_size 和 output_dim 在 PyTorch 中实例化一个嵌入层。此外，为了确保结果 的可重复性，可以将随机种子设置为 123：
+
+```python
+torch.manual_seed(123)
+embedding_layer = torch.nn.Embedding(vocab_size, output_dim)
+print(embedding_layer.weight)
+```
+
+打印嵌入层的底层权重矩阵：
+
+```python
+Parameter containing:
+tensor([[ 0.3374, -0.1778, -0.1690],
+ [ 0.9178, 1.5810, 1.3010],
+ [ 1.2753, -0.2010, -0.1606],
+ [-0.4015, 0.9666, -1.1481],
+ [-1.1589, 0.3255, -0.6315],
+ [-2.8400, -0.7849, -1.4096]], requires_grad=True)
+```
+
+可以观察到，权重矩阵具有 6 行 3 列的结构，其中每一行对应词汇表中的 一个词元，每一列则对应一个嵌入维度。
+
+现在将其应用到一个词元 ID 上，以获取嵌入向量：
+
+```python
+print(embedding_layer(torch.tensor([3]))) 
+# tensor([[-0.4015, 0.9666, -1.1481]], grad_fn=<EmbeddingBackward0>)
+```
+
+<font color=red>观察发现</font>：词元 ID 为 3 的嵌入向量与嵌入矩阵中的第 4 行完全相同（由于 Python 的索引从 0 开始，因此它对应索引为 3 的行）。换言之，嵌入层实质上执行的是一种查找操作， 它根据词元 ID 从嵌入层的权重矩阵中检索出相应的行。
+
+<br>
+
+我们已经了解了如何将单个词元 ID 转换为三维嵌入向量。接下来，让我们将这个方法应用 到所有 4 个输入 ID上，如下：
+
+```python
+torch.tensor([2, 3, 5, 1])
+
+print(embedding_layer(input_ids))
+# tensor([[ 1.2753, -0.2010, -0.1606],
+#  [-0.4015, 0.9666, -1.1481],
+#  [-2.8400, -0.7849, -1.4096],
+#  [ 0.9178, 1.5810, 1.3010]], grad_fn=<EmbeddingBackward0>)
+```
+
+这个矩阵中的每一行都是从嵌入权重矩阵中查找获得的，如图 2-16 所示。
+
+![image-20261201214314183](../study-note/pic/0216.png)
+
+
+
+现在，我们已经根据词元 ID 创建了嵌入向量。接下来，我们将对这些嵌入向量进行细微的 调整，以编码词元在文本中的位置信息； 参见章节【2.8】。
+
+<br>
+
+## 【2.8】编码单词位置信息
+
 
 
 

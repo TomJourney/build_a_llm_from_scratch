@@ -53,13 +53,3 @@ for i in range(1, context_size + 1):
 # and established ---->  himself
 # and established himself ---->  in
 # and established himself in ---->  a
-
-# 实现一个数据加载器
-# 目标是： 返回两个张量， 一个包含大模型所见的文本输入的输入张量，另一个包含大模型需要预测的目标词元的目标张量
-import torch
-
-
-
-
-
-
