@@ -1,3 +1,5 @@
+[TOC]
+
 # 【README】
 
 本文总结自《从零构建大模型》
@@ -10,7 +12,7 @@
 
 深度学习： 是机器学习与人工智能领域的一个重要分支，主要聚焦于神经网络的研究； 
 
-大语言模型的成功： 一方面得益于为其提供支撑的Transformer架构，另一方面得益于训练这些模型的海量数据； 
+<font color=red>大语言模型的成功</font>： 一方面得益于为其提供支撑的Transformer架构，另一方面得益于训练这些模型的海量数据； 
 
 ## 【1.1】什么是大语言模型
 
@@ -38,19 +40,20 @@
 
 ## 【1.4】Transformer架构介绍
 
-<font color=red>大模型基于Transformer架构，这是一种深度神经网络架构</font>;是在谷歌于2017年发表的论文“Attention is All You Need” 中首次提出的 ； 
+<font color=red>大模型基于Transformer架构，这是一种深度神经网络架构</font>;是谷歌于2017年发表的论文“Attention is All You Need” 中首次提出的 ； 
 
 ![image-20261130211641604](../study-note/pic/0104.png)
 
 <font color=red>Transformer 架构由两个子模块构成：编码器和解码器</font>。
 
-- 编码器（encoder）模块负责处理输 入文本，将其编码为一系列数值表示或向量，以捕捉输入的上下文信息。然后，解码器（decoder） 模块接收这些编码向量，并据此生成输出文本.
+- 编码器（encoder）模块负责处理输 入文本，将其编码为一系列数值表示或向量，以捕捉输入的上下文信息。
+- 然后，解码器（decoder） 模块接收这些编码向量，并据此生成输出文本； 
 
 <font color=red>Transformer 和大语言模型的一大关键组件是自注意力机制（self-attention mechanism）</font>，它允许模型衡量序列中不同单词或词元之间的相对重要性。
 
 ### 【1.4.1】Transformer变体模型
 
-为了适应不同类型的下游任务，<font color=red>Transformer 的后续变体</font>，如 BERT（Bidirectional Encoder Representations from Transformer，双向编码预训练 Transformer）和各种 GPT（Generative Pretrained Transformer，生成式预训练 Transformer）模型，都基于这一理念构建.
+为了适应不同类型的下游任务，<font color=red>Transformer 的后续变体</font>，如 BERT（Bidirectional Encoder Representations from Transformer，双向编码预训练 Transformer）和各种 GPT（Generative Pretrained Transformer，生成式预训练 Transformer）模型，都基于这一理念构建； 
 
 #### 【1.4.1.1】BERT模型 
 
@@ -77,9 +80,9 @@
 
 ## 【1.6】深入剖析GPT架构 
 
-GPT 最初是由 OpenAI 的 Radford 等人在论文“Improving Language Understanding by Generative Pre-Training”中提出的。
+<font color=red>GPT（生成式预训练） </font>最初是由 OpenAI 的 Radford 等人在论文“Improving Language Understanding by Generative Pre-Training”中提出的。
 
-- GPT-3 是该模型的扩展版本，它拥有更多的参数，并在更大的数据集上进行了训练。
+- GPT-3 是该模型的扩展版本（GPT-3是一个预训练模型），它拥有更多的参数，并在更大的数据集上进行了训练。
 - 此外，ChatGPT 中提供的原始模型是通过使用 OpenAI 的 InstructGPT 论文中的方法，在一个大型指令数据集上微调 GPT-3 而创建的；
 
 下一单词预测任务采用的是<font color=red>自监督学习（self-supervised learning）模式</font>，这是一种自我标记 的方法。
@@ -100,11 +103,11 @@ GPT 最初是由 OpenAI 的 Radford 等人在论文“Improving Language Underst
 
 ## 【1.7】构建大语言模型
 
-构建大语言模型分三个阶段：
+<font color=red>构建大语言模型分3个阶段</font>：
 
-- 实现模型架构和准备数据（第一阶段）
-- 预训练大语言 模型以获得基础模型（第二阶段）
-- 微调基础模型以得到个人助手或文本分类器（第 三阶段）
+- 第1阶段：实现模型架构和准备数据；
+- 第2阶段：预训练大语言 模型以获得基础模型；
+- 第3阶段：微调基础模型以得到个人助手或文本分类器； 
 
 ![image-20261130213449212](../study-note/pic/0109.png)
 
@@ -112,15 +115,15 @@ GPT 最初是由 OpenAI 的 Radford 等人在论文“Improving Language Underst
 
 ---
 
-# 【2】处理文本数据
+# 【2】处理文本数据(实现数据采样流水线)
 
-我们主要关注：基于 Transformer 架构的纯解码器大语言模型，Transformer 架构是 ChatGPT 和其他类 GPT 大语言模型的基础；
+<font color=red>我们主要关注：基于 Transformer 架构的纯解码器大语言模型</font>，Transformer 架构是 ChatGPT 和其他类 GPT 大语言模型的基础；
 
 在预训练阶段，大语言模型一次处理一个单词。通过使用下一单词预测任务，我们能够训练 那些拥有数百万甚至数十亿参数的大语言模型，从而打造出能力优异的模型。这些模型经过进一 步微调，便可以遵循通用指令或执行特定的目标任务。
 
 ![image-20261130213852813](../study-note/pic/0201.png)
 
-
+<br>
 
 ## 【2.1】理解词嵌入
 
@@ -145,7 +148,7 @@ GPT 最初是由 OpenAI 的 Radford 等人在论文“Improving Language Underst
 
 ![image-20261130214537936](../study-note/pic/0203.png)
 
-词嵌入维度：可以从一维到数千维不等。更高的维度有助于捕捉到更细微的 关系；
+<font color=red>词嵌入维度</font>：可以从一维到数千维不等。更高的维度有助于捕捉到更细微的 关系；
 
 接下来，了解为大语言模型准备嵌入向量的过程，包括将<font color=red>文本分割为单词、将单词转换为词元，以及将词元转化为嵌入向量</font>。
 
@@ -256,7 +259,9 @@ for i, item in enumerate(vocab.items()):
 
 #### 【实现一个完整的分词器类】
 
-此类包含一个用于将文本分词的 encode 方法， 并通过词汇表将字符串映射到整数，以生成词元 ID。此外，我们还将实现一个 decode 方法，执 行从整数到字符串的反向映射，将词元 ID 还原回文本
+此类包含一个<font color=red>用于将文本分词的 encode 方法</font>， 并通过词汇表将字符串映射到整数，以生成词元 ID。
+
+- <font color=red>我们还将实现一个 decode 方法</font>，执 行从整数到字符串的反向映射，将词元 ID 还原回文本。 
 
 【文本分词器-test0203_p24_tokenizer.py】
 
@@ -275,7 +280,7 @@ class SimpleTokenizerV1:
         preprocessed = [
             item.strip() for item in preprocessed if item.strip()
         ]
-        ids = [self.str_to_int[s] for s in preprocessed]
+        ids = [ self.str_to_int[s] for s in preprocessed ]
         return ids
 
     # 解码
@@ -341,11 +346,11 @@ def new_vocab():
 
 ![image-20261201065004191](../study-note/pic/0209.png)
 
-可以修改分词器，使其在遇到词汇表中不存在的单词时，使用特殊词元<|unk|>代替。 
+可以修改分词器，使其在遇到词汇表中不存在的单词时，<font color=red>使用特殊词元<|unk|>代替</font>。 
 
 我们还会在不相关的文本之间插入特殊词元。
 
-- 例如，在训练类 GPT 大语言模型时，如果 使用多个独立的文档或图书作为训练材料，那么通常会在每个文档或图书的开头插入一个词元， 以区分前一个文本源
+- 例如，在训练类 GPT 大语言模型时，如果 使用多个独立的文档或图书作为训练材料，那么通常会在每个文档或图书的开头插入一个<font color=red>词元<|endoftext|>，</font>  以区分前一个文本源； 
 
 ![image-20261201065253047](../study-note/pic/0210.png)
 
@@ -397,7 +402,9 @@ class SimpleTokenizerV2:
         ]
         # 使用 <|unk|> 替换未知单词
         preprocessed = [item if item in self.str_to_int else "<|unk|>" for item in preprocessed]
-        ids = [self.str_to_int[s] for s in preprocessed]
+        ids = [
+          self.str_to_int[s] for s in preprocessed
+        ]
         return ids
 
     # 解码
@@ -453,7 +460,8 @@ print(tokenizer.decode(tokenizer.encode(text)))
  tiktoken库安装后，可以按照以下方式实例化 tiktoken 中的 BPE 分词器； 
 
 ```python
-tokenizer = tiktoken.get_encoding("gpt2")
+# 获取 GPT-2 使用的 BPE 编码方案 
+tokenizer = tiktoken.get_encoding("gpt2") 
 ```
 
 ### 【2.5.1】使用BPE分词器分词
@@ -477,6 +485,7 @@ rawText = (
 
 tokenIds = bpeTokenizer.encode(rawText, allowed_special={"<|endoftext|>"})
 print(tokenIds)
+# [31373, 11, 466, 345, 588, 8887, 30, 220, 50256, 287, 262, 4252, 18250, 8812, 2114, 1659, 2160, 34680, 27271, 13]
 ```
 
 #### 【test0205_p29_diy_bpe_tokenizer.py】bpe分词器分词后解码还原文本
@@ -499,18 +508,22 @@ rawText = (
 
 tokenIds = bpeTokenizer.encode(rawText, allowed_special={"<|endoftext|>"})
 print(tokenIds)
+# [31373, 11, 466, 345, 588, 8887, 30, 220, 50256, 287, 262, 4252, 18250, 8812, 2114, 1659, 2160, 34680, 27271, 13]
 
 # 把tokenId转为字符串 -- 解码
 print("\n\n===把tokenId转为字符串 -- 解码")
 decodeResult = bpeTokenizer.decode(tokenIds)
 print(decodeResult)
+# hello, do you like tea? <|endoftext|> in the sunlit terracesof sumunknownPlace.
 ```
+
+<font color=red>问题：为什么BPE分词器（或其词汇表）可以识别 hello, sumunknownPlace 这种未知单词</font>？
 
 <br>
 
 ### 【2.5.2】BPE分词器原理
 
-BPE 分词器可以正确地编码和解码未知单词，比如“someunknownPlace”。BPE 分词 器是如何做到在不使用<|unk|>词元的前提下处理任何未知词汇的呢；
+BPE 分词器可以正确地编码和解码未知单词，比如“someunknownPlace”。<font color=red>BPE 分词 器是如何做到在不使用<|unk|>词元的前提下处理任何未知词汇的呢</font>；
 
 <font color=red>BPE 算法的原理</font>：是将不在预定义词汇表中的单词分解为更小的子词单元甚至单个字符，从而 能够处理词汇表之外的单词。因此，得益于 BPE 算法，如果分词器在分词过程中遇到不熟悉的 单词，它可以将其表示为子词词元或字符序列；
 
@@ -532,7 +545,7 @@ BPE 分词器可以正确地编码和解码未知单词，比如“someunknownPl
 
 ### 【2.6.1】基于滑动窗口的数据加载器
 
-数据加载器：使用滑动窗口（sliding window）方法从训练数据集中提取 图 2-12 所示的输入-目标对；
+数据加载器：使用滑动窗口（sliding window）方法从训练数据集中提取 图 2-12 所示的输入-目标对（如 ： (LLMs ->  learn), (LLMs learn -> to)）；
 
 【test0206_p31_slide_window_data_input_target_pair.py】
 
@@ -812,6 +825,27 @@ print(embedding_layer(input_ids))
 <br>
 
 ## 【2.8】编码单词位置信息
+
+<font color=red>嵌入层的工作机制</font>： 无论词元 ID 在输入序列中的位置如何，相同的词元 ID 始终被映射到相同的向量表示，如图 2-17 所示。
+
+![image-20261202063220312](../study-note/pic/0217.png)
+
+原则上，带有确定性且与位置无关的词元 ID 嵌入能够提升其可再现性。然而，由于大语言 模型的自注意力机制本质上与位置无关，因此向模型中注入额外的位置信息是有帮助的。
+
+<font color=red>可以采用两种位置信息嵌入策略</font>：绝对位置嵌入和相对位置嵌入。
+
+- **绝对位置嵌入（absolute positional embedding）：**直接与序列中的特定位置相关联。对于输入 序列的每个位置，该方法都会向对应词元的嵌入向量中添加一个独特的位置嵌入，以明确指示其 在序列中的确切位置。例如，序列中的第一个词元会有一个特定的位置嵌入，第二个词元则会有 另一个不同的位置嵌入，以此类推，如图 2-18 所示。
+- **相对位置嵌入（relative positional embedding）：** 关注的是词元之间的相对位置或距离，而非 它们的绝对位置。这意味着模型学习的是词元之间的“距离”关系，而不是它们在序列中的“具 体位置”。这种方法使得模型能够更好地适应不同长度（包括在训练过程中从未见过的长度）的 序列。
+
+![image-20261202063504507](../study-note/pic/0218.png)
+
+<font color=red>以上两种位置嵌入都旨在提升大语言模型对词元顺序及其相互关系的理解能力</font>，从而实现 更准确、更具上下文感知力的预测。
+
+
+
+
+
+
 
 
 

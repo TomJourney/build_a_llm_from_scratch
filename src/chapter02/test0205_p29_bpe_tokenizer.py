@@ -14,3 +14,4 @@ rawText = (
 
 tokenIds = bpeTokenizer.encode(rawText, allowed_special={"<|endoftext|>"})
 print(tokenIds)
+# [31373, 11, 466, 345, 588, 8887, 30, 220, 50256, 287, 262, 4252, 18250, 8812, 2114, 1659, 2160, 34680, 27271, 13]
