@@ -3,10 +3,6 @@ from pathlib import Path
 from src.utils import BusiIoUtils
 from src.chapter02.test0206_p35_dataloader import create_data_loader_v1 as create_data_loader_v1
 
-# 创建嵌入层
-vocab_size = 50257
-output_dim = 256
-token_embedding_layer = torch.nn.Embedding(vocab_size, output_dim)
 
 max_length = 4
 # 读取verdict小说
@@ -34,12 +30,17 @@ print("\n inputs.shape=", inputs.shape)
 # inputs.shape = torch.Size([8, 4])
 
 # 使用嵌入层把这些词元id嵌入256维的向量中
+# 创建嵌入层
+vocab_size = 50257
+output_dim = 256
+token_embedding_layer = torch.nn.Embedding(vocab_size, output_dim)
+
 print("\n===使用嵌入层把这些词元id嵌入256维的向量中， 批次大小=8，每个批次有4个词元，故得到8*4*256的张量（多维数组）")
 token_embeddings = token_embedding_layer(inputs)
 print("\ntoken_embeddings.shape = ", token_embeddings.shape)
 # token_embeddings.shape =  torch.Size([8, 4, 256])
 
-# 创建一个维度与 token_embedding_layer 相同的嵌入层
+# 创建一个维度与 token_embedding_layer 相同的嵌入层（用于位置嵌入）
 print("\n=== 创创建一个维度与 token_embedding_layer 相同的位置嵌入层-position_embeddings_layer")
 context_length = max_length # 4
 position_embeddings_layer = torch.nn.Embedding(context_length, output_dim)
@@ -51,6 +52,5 @@ print("\nposition_embeddings.shape = ", position_embeddings.shape)
 print("\n=== pytorch会在每个批次中的每个 4*256 维的词元嵌入张量上都添加一个 4*256 维度的pos_embeddings张量：")
 input_embeddings = token_embeddings + position_embeddings
 print("\ninput_embeddings = token_embeddings + position_embeddings")
-print("\ninput_embeddings.shape = ", input_embeddings.shape)
-# input_embeddings.shape =  torch.Size([8, 4, 256])
+print("\ninput_embeddings.shape = ", input_embeddings.shape) # torch.Size([8, 4, 256])
 print("\n备注：1.张量就是多维数组（向量或向量的向量）； 2.嵌入或embedding就是向量")

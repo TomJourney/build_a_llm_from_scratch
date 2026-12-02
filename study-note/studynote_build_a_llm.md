@@ -531,7 +531,7 @@ BPE 分词器可以正确地编码和解码未知单词，比如“someunknownPl
 
 ![image-20261201194014348](../study-note/pic/0211.png)
 
-将未知单词分解为单个字符的能力确保了分词器以及用其训练的大语言模型能够处理任何 文本，即使文本中包含训练数据中不存在的单词。
+<font color=red>将未知单词分解为单个字符的能力确保了分词器以及用其训练的大语言模型能够处理任何文本</font>，即使文本中包含训练数据中不存在的单词。
 
 <br>
 
@@ -613,7 +613,9 @@ for i in range(1, context_size + 1):
 
 ### 【2.6.2】数据加载器
 
-<font color=red>数据加载器</font>：会遍历输入数据集，并将输入和目标以 PyTorch 张量的形式返回，这些 PyTorch 张量可以被视为多维数组。具体来说，我们的目标是返回两个张量：一个是包含大语言 模型所见的文本输入的输入张量，另一个是包含大语言模型需要预测的目标词元的目标张量； 如图2-13所示； 
+<font color=red>数据加载器</font>：会遍历输入数据集，并将输入和目标以 PyTorch 张量的形式返回，这些 PyTorch 张量可以被视为多维数组。
+
+<font color=red>具体来说，我们的目标是返回两个张量</font>：一个是包含大语言 模型所见的文本输入的输入张量，另一个是包含大语言模型需要预测的目标词元的目标张量； 如图2-13所示； 
 
 ![image-20261201203954964](../study-note/pic/0213.png)
 
@@ -750,8 +752,8 @@ print("目标词元id=targets = \n", targets)
 
 <font color=red>为大模型训练准备输入文本的步骤总结</font>：
 
-- 文本分词；
-- 词元转换为词元id；
+- 文本分词：把文本分割为词元；
+- 词元转换：词元转换为词元id；
 - <font color=red>词元嵌入</font>：词元id转换为嵌入向量；
 
 ### 【2.7.2】词元id转换为嵌入向量的工作原理
@@ -840,6 +842,134 @@ print(embedding_layer(input_ids))
 ![image-20261202063504507](../study-note/pic/0218.png)
 
 <font color=red>以上两种位置嵌入都旨在提升大语言模型对词元顺序及其相互关系的理解能力</font>，从而实现 更准确、更具上下文感知力的预测。
+
+<font color=red>OpenAI 的 GPT 模型使用的是绝对位置嵌入</font>，这些嵌入会在训练过程中被优化，有别于原始 Transformer 模型中的固定或预定义位置编码。
+
+### 【2.8.1】设定参数
+
+我们将考虑更实际、更实用的嵌 入维度，将输入的词元编码为 256 维的向量表示。
+
+假设这些词元 ID 是由 我们之前实现的词汇量为 50 257 的 BPE 分词器创建的
+
+```python
+vocab_size = 50257
+output_dim = 256
+token_embedding_layer = torch.nn.Embedding(vocab_size, output_dim)
+```
+
+使用上述的 token_embedding_layer，当我们从数据加载器中采样数据时，每个批次中的每 个词元都将被嵌入为一个 <font color=red>256 维的向量</font>。如果设定批次大小为 8，且每个批次包含 4 个词元，则 <font color=red>结果将是一个 8×4×256 的张量</font>。
+
+#### 【使用参数初始化数据加载器】
+
+```python
+# 创建嵌入层
+vocab_size = 50257
+output_dim = 256
+token_embedding_layer = torch.nn.Embedding(vocab_size, output_dim)
+
+max_length = 4
+# 读取verdict小说
+print("\n\n=== 读取verdict小说，并用自定义分词器分词")
+with open(Path(BusiIoUtils.get_root_dir(), "..", "file", "the-verdict.txt")) as f:
+    raw_text = f.read()
+
+print("\n\n=== create_data_loader_v1() 创建数据加载器")
+data_loader = create_data_loader_v1(raw_text, batch_size=8, max_length=max_length, stride=max_length, shuffle=False)
+data_iter = iter(data_loader)
+# input是第一批词元id数组，每批大小为8行
+inputs, targets = next(data_iter)
+print("\n inputs=", inputs)
+print("\n inputs.shape=", inputs.shape)
+
+# inputs = tensor([[40, 367, 2885, 1464],
+#                  [1807, 3619, 402, 271],
+#                  [10899, 2138, 257, 7026],
+#                  [15632, 438, 2016, 257],
+#                  [922, 5891, 1576, 438],
+#                  [568, 340, 373, 645],
+#                  [1049, 5975, 284, 502],
+#                  [284, 3285, 326, 11]])
+#
+# inputs.shape = torch.Size([8, 4])
+```
+
+<font color=red>张量维度补充说明</font>：词元 ID 张量的维度为 8×4，这表明数据批次包含 8 个文本样本，每个样本由 4 个词 元组成。
+
+#### 【使用嵌入层将这些词元 ID 嵌入 256 维的向量中】
+
+```python
+# 使用嵌入层把这些词元id嵌入256维的向量中
+# 创建嵌入层
+vocab_size = 50257
+output_dim = 256
+token_embedding_layer = torch.nn.Embedding(vocab_size, output_dim)
+
+print("\n===使用嵌入层把这些词元id嵌入256维的向量中， 批次大小=8，每个批次有4个词元，故得到8*4*256的张量（多维数组）")
+# inputs: 第1批词元id数组 
+token_embeddings = token_embedding_layer(inputs)
+print("\ntoken_embeddings.shape = ", token_embeddings.shape)
+# token_embeddings.shape =  torch.Size([8, 4, 256])
+```
+
+补充说明： 该张量的维度为 8×4×256，这意味着每个词元 ID 都已被嵌入一个 256 维的向量中。
+
+### 【2.8.2】绝对位置嵌入 
+
+为了获取 GPT 模型所采用的绝对位置嵌入，只需创建一个维度与 token_embedding_layer 相同的嵌入层即可：
+
+```python
+# 创建一个维度与 token_embedding_layer 相同的嵌入层（用于位置嵌入）
+print("\n=== 创创建一个维度与 token_embedding_layer 相同的位置嵌入层-position_embeddings_layer")
+context_length = max_length # 4
+position_embeddings_layer = torch.nn.Embedding(context_length, output_dim)
+position_embeddings = position_embeddings_layer(torch.arange(context_length))
+print("\nposition_embeddings.shape = ", position_embeddings.shape)
+# position_embeddings.shape =  torch.Size([4, 256])
+```
+
+【torch.arange()的说明】生成一个从0开始递增，直至最大输入长度减1的数值序列； 
+
+```python
+context_length = 4
+temp = torch.arange(context_length)
+print(type(temp)) # <class 'torch.Tensor'>
+print(temp) # tensor([0, 1, 2, 3])
+```
+
+<font color=red>context_length说明</font>：表示模 型支持的输入块的最大长度。我们将其设置为与输入文本的最大长度一致。在实际情况中，输入 文本的长度可能会超出模型支持的块大小，这时需要截断文本。
+
+### 【2.8.3】向词元嵌入张量注入位置嵌入张量（位置信息）
+
+可以看到，位置嵌入张量由 4 个 256 维的向量组成。接下来，可以将这些向量直接添加到词元嵌 入中。PyTorch 会在每个批次中的每个 4×256 维的词元嵌入张量上都添加一个 4×256 维的  pos_embeddings 张量。【批次大小参数为8，即每个张量共8个批次】
+
+```python
+# pytorch会在每个批次中的每个 4*256 维的词元嵌入张量上都添加一个 4*256 维度的pos_embeddings张量：
+print("\n=== pytorch会在每个批次中的每个 4*256 维的词元嵌入张量上都添加一个 4*256 维度的pos_embeddings张量：")
+input_embeddings = token_embeddings + position_embeddings
+print("\ninput_embeddings = token_embeddings + position_embeddings")
+print("\ninput_embeddings.shape = ", input_embeddings.shape) # torch.Size([8, 4, 256])
+print("\n备注：1.张量就是多维数组（向量或向量的向量）； 2.嵌入或embedding就是向量")
+```
+
+### 【2.8.4】输入嵌入流水线
+
+如图 2-19 所示，我们创建的 input_embeddings 是已经可以被大语言模型核心模块处理的 嵌入输入示例。
+
+![image-20261203071144840](../study-note/pic/0219.png)
+
+<br>
+
+---
+
+# 【3】编码注意力机制
+
+
+
+
+
+
+
+
 
 
 
