@@ -3,14 +3,15 @@ from src.utils import MathUtis
 
 inputs = torch.tensor(
     [
-        [0.43, 0.15, 0.89], # x_1
-        [0.55, 0.87, 0.66],
-        [0.57, 0.85, 0.64],
-        [0.22, 0.58, 0.33],
-        [0.77, 0.25, 0.10],
-        [0.05, 0.80, 0.55] # x_6
+        [0.43, 0.15, 0.89], # x^1
+        [0.55, 0.87, 0.66], # x^2
+        [0.57, 0.85, 0.64], # x^3
+        [0.22, 0.58, 0.33], # x^4
+        [0.77, 0.25, 0.10], # x^5
+        [0.05, 0.80, 0.55]  # x^6
     ]
 )
+
 
 print("\n\n=== 计算注意力分数")
 # 把第2个元素作为查询词元
@@ -18,7 +19,8 @@ query = inputs[1]
 print("inputs.shape = ", inputs.shape)
 # inputs.shape =  torch.Size([6, 3])
 
-print("inputs.shape[0] = ", inputs.shape[0])
+
+print("\ninputs.shape[0] = ", inputs.shape[0])
 # inputs.shape[0] =  6
 
 attention_score_2 = torch.empty(inputs.shape[0])
