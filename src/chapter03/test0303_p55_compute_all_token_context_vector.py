@@ -1,5 +1,4 @@
 import torch
-from src.utils import MathUtis
 
 # 标题： 计算所有输入词元的注意力权重
 # 6个词元的嵌入向量表示
@@ -48,4 +47,9 @@ print("all_attention_weights = ", all_attention_weights)
 print("\n\n 第3步：使用注意力权重通过矩阵乘法计算所有词元的上下文向量")
 all_token_context_vectors = all_attention_weights @ inputs
 print("all_token_context_vectors = ", all_token_context_vectors)
-
+# all_token_context_vectors =  tensor([[0.4421, 0.5931, 0.5790],
+#         [0.4419, 0.6515, 0.5683],
+#         [0.4431, 0.6496, 0.5671],
+#         [0.4304, 0.6298, 0.5510],
+#         [0.4671, 0.5910, 0.5266],
+#         [0.4177, 0.6503, 0.5645]])
