@@ -1103,9 +1103,87 @@ print("\n备注：1.张量就是多维数组（向量或向量的向量）； 2.
 
 ![image-20261205072656046](../study-note/pic/0308.png)
 
+计算$x^{(2)}$与其他词元的点积，即计算$x^{(2)}$与其他词元的相似性，或者计算$x^{(2)}$与其他词元之间的<font color=red>注意力分数（相似性）</font>，然后做归一化，如下。
 
+- <font color=red>归一化的主要目的</font>：是获得总和为 1 的注意力权重。这种归一化是一个惯例，有助于解释结果，并能维持 大语言模型的训练稳定性。 
 
+【test0303_p51_compute_score.py】
 
+```python
+import torch
+
+# 定义词元嵌入向量
+inputs = torch.tensor(
+    [[0.43, 0.15, 0.89],  # Your (x^1)
+     [0.55, 0.87, 0.66],  # journey (x^2)
+     [0.57, 0.85, 0.64],  # starts (x^3)
+     [0.22, 0.58, 0.33],  # with (x^4)
+     [0.77, 0.25, 0.10],  # one (x^5)
+     [0.05, 0.80, 0.55]]  # step (x^6)
+)
+
+# 计算词元x2的注意力分数， 通过计算查询词元 x_2 与其他所有输入词元的点积来确定这些分数
+query = inputs[1]
+print("inputs.shape = ", inputs.shape)  # torch.Size([6, 3])
+print("inputs.shape[0] = ", inputs.shape[0])  # inputs.shape[0] =  6
+
+attn_scores_2 = torch.empty(inputs.shape[0])
+for i, x_i in enumerate(inputs):
+    attn_scores_2[i] = torch.dot(x_i, query)
+print(attn_scores_2)
+
+# 归一化： 归一化的主要目的是获得总和为 1 的注意力权重。
+print("\n=== 归一化")
+attn_weights_2_tmp = attn_scores_2 / attn_scores_2.sum()
+print("Attention weights:", attn_weights_2_tmp)
+print("Sum:", attn_weights_2_tmp.sum())
+# Attention weights: tensor([0.1455, 0.2278, 0.2249, 0.1285, 0.1077, 0.1656])
+# Sum: tensor(1.0000)
+```
+
+![image-20261206195100899](../study-note/pic/0309.png)
+
+$w_{21}$ 表示第1个词元对词元$x^{(2)}$ 的注意力分数或权重； 
+
+#### 【3.3.1.1】使用softmax做归一化 
+
+【test0303_p51_compute_score_softmax.py】
+
+```python
+import torch
+
+# ========== 使用softmax做归一化 ==========
+# 定义词元嵌入向量
+inputs = torch.tensor(
+    [[0.43, 0.15, 0.89],  # Your (x^1)
+     [0.55, 0.87, 0.66],  # journey (x^2)
+     [0.57, 0.85, 0.64],  # starts (x^3)
+     [0.22, 0.58, 0.33],  # with (x^4)
+     [0.77, 0.25, 0.10],  # one (x^5)
+     [0.05, 0.80, 0.55]]  # step (x^6)
+)
+
+# 计算词元x2的注意力分数， 通过计算查询词元 x_2 与其他所有输入词元的点积来确定这些分数
+query = inputs[1]
+print("inputs.shape = ", inputs.shape)  # torch.Size([6, 3])
+print("inputs.shape[0] = ", inputs.shape[0])  # inputs.shape[0] =  6
+
+attn_scores_2 = torch.empty(inputs.shape[0])
+for i, x_i in enumerate(inputs):
+    attn_scores_2[i] = torch.dot(x_i, query)
+print(attn_scores_2)
+
+# 基于 softmax 做归一化
+print("\n=== 基于 softmax 做归一化 ")
+def softmax_naive(x):
+    return torch.exp(x) / torch.exp(x).sum(dim=0)
+
+attn_weights_2_naive = softmax_naive(attn_scores_2)
+print("Attention weights:", attn_weights_2_naive)
+print("Sum:", attn_weights_2_naive.sum())
+# Attention weights: tensor([0.1385, 0.2379, 0.2333, 0.1240, 0.1082, 0.1581])
+# Sum: tensor(1.0000)
+```
 
 
 
