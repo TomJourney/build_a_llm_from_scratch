@@ -1,5 +1,4 @@
 import torch
-from src.utils import MathUtis
 
 inputs = torch.tensor(
     [
@@ -12,25 +11,19 @@ inputs = torch.tensor(
     ]
 )
 
-
 print("\n\n=== 计算注意力分数")
 # 把第2个元素作为查询词元
 query = inputs[1]
-print("inputs.shape = ", inputs.shape)
-# inputs.shape =  torch.Size([6, 3])
-
-print("inputs.shape[0] = ", inputs.shape[0])
-# inputs.shape[0] =  6
-
+print("inputs.shape = ", inputs.shape) # torch.Size([6, 3])
+print("inputs.shape[0] = ", inputs.shape[0]) # 6
+# 使用随机数初始化注意力分数
 attention_score_2 = torch.empty(inputs.shape[0])
-print("attention_score_2 = ", attention_score_2)
-# attention_score_2 =  tensor([-8.3727e+34,  7.5530e-43,  0.0000e+00,  0.0000e+00,  0.0000e+00, 0.0000e+00])
 
+# 计算词元x2的注意力分数， 通过计算查询词元 x_2 与其他所有输入词元的点积来确定这些分数
 for i, x_i in enumerate(inputs):
     attention_score_2[i] = torch.dot(x_i, query)
-print("after torch.dot(), x2的注意力分数=attention_score_2 = ", attention_score_2)
-# after torch.dot(), attention_score_2 =  tensor([0.9544, 1.4950, 1.4754, 0.8434, 0.7070, 1.0865])
-
+print("attention_score_2 = ", attention_score_2)
+# attention_score_2 =  tensor([0.9544, 1.4950, 1.4754, 0.8434, 0.7070, 1.0865])
 
 # 使用pytorch.softmax函数进行朴素归一化
 print("\n=====================使用pytorch.softmax函数对x2的注意力分数进行朴素归一化， 得到x2的注意力权重")
@@ -48,9 +41,10 @@ print("context_vector_2 = ", context_vector_2)
 # context_vector_2 =  tensor([0., 0., 0.])
 
 for i, x_i in enumerate(inputs):
-    print("\n====================  我是行分隔符 ====================")
     # x_i对x2的权值（注意力权重） 乘上 x_i的嵌入向量，并累加后得到对应x2的上下文向量 context_vector_2
     context_vector_2 += attention_weight_2_normalization_torch[i] * x_i
+    print("\n========== 我是分割线 ==========")
+    print("attention_weight_2_normalization_torch = ", attention_weight_2_normalization_torch[i], ", x_i = ", x_i)
 print("context_vector_2 = ", context_vector_2)
 # context_vector_2 =  tensor([0.4419, 0.6515, 0.5683])
 
