@@ -1,6 +1,6 @@
 import torch
 
-# 标题： 计算所有输入词元的注意力权重
+# 标题： 计算所有输入词元的注意力权重-实现带可训练权重的自注意力机制
 # 6个词元的嵌入向量表示
 inputs = torch.tensor(
     [
@@ -18,6 +18,7 @@ x_2 = inputs[1]
 # 输入d_in的嵌入维度等于3， 输出d_out的嵌入维度等于2
 d_in = inputs.shape[1]
 d_out = 2
+print("inputs.shape = ", inputs.shape) # torch.Size([6, 3])
 
 # 初始化3个权重矩阵，包括查询向量 W_query， 键向量 W_key，值向量 W_value
 print("\n\n===初始化3个权重矩阵，包括查询向量W_query， 键向量W_key，值向量W_value")
