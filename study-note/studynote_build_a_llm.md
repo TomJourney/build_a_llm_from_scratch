@@ -1491,13 +1491,71 @@ print("values = ", values)
 
 ![image-20261207072649759](../study-note/pic/0315.png)
 
+```python
+# 计算注意力分数
+print("\n\n===计算x_2的注意力分数")
+keys_2 = keys[1] # x_2的键向量
+# x_2的查询向量 点乘 x_2的键向量 得到 x_2的注意力分数
+attention_score_22 = query_2.dot(keys_2)
+print("attention_score_22 = ", attention_score_22)
+# attention_score_22 =  tensor(1.8524)
+
+# 通过矩阵乘法计算所有词元(x_1~x_6)对x_2的的注意力分数(向量相似性， x_2点积x_i, i~6)
+attention_score_2 = query_2 @ keys.T
+print("attention_score_2 = ", attention_score_2)
+# attention_score_2 =  tensor([1.2705, 1.8524, 1.8111, 1.0795, 0.5577, 1.5440])
+```
+
+<br>
+
+##### 【3.4.1.1.3】把注意力分数转换为注意力权重并归一化
+
+![image-20261207224341605](../study-note/pic/0316.png)
 
 
 
+【test0304_p58_trainable_weight_self_attention.py】
 
+```python
+# 把注意力分数转换为注意力权重并归一化
+print("\n===把注意力分数转换为注意力权重并归一化")
+d_k = keys.shape[-1]
+print("d_k = ", d_k)
+# d_k =  2
+attention_score_weights_2 = torch.softmax(attention_score_2 / d_k ** 0.5, dim=-1)
+print("attention_score_weights_2 = ", attention_score_weights_2)
+# attention_score_weights_2 =  tensor([0.1500, 0.2264, 0.2199, 0.1311, 0.0906, 0.1820])
+```
 
+<br>
 
+#### 【3.4.1.1.4】计算上下文向量
 
+![image-20261207224613447](../study-note/pic/0317.png)
 
+【test0304_p58_trainable_weight_self_attention.py】
 
+```python
+# 通过对值向量进行加权求和来计算上下文向量
+# 其中， 注意力权重作为加权因子， 用于权衡每个值向量的重要性。
+print("\n===通过对值向量进行加权求和来计算上下文向量")
+context_vector_2 = attention_score_weights_2 @ values
+print("context_vector_2 = ", context_vector_2)
+# attention_score_weights_2 向量维度为：1*6； values矩阵维度为：6*2
+# context_vector_2 =  tensor([0.3061, 0.8210]) ; 维度为 1*2 
+```
+
+<br>
+
+#### 【3.4.1.2】为什么要用查询、键和值向量
+
+在注意力机制中，“键”（key）、“查询”（query）和“值”（value）这些术语借用自信息检 索和数据库领域，这些领域使用类似的概念来进行信息存储、搜索和检索。 
+
+- <font color=red>查询：类似于数据库中的搜索查询</font>。它代表了模型当前关注或试图理解的项（比如句子中的 一个单词或词元）。查询用于探测输入序列中的其他部分，以确定对它们的关注程度。 
+- <font color=red>键：类似于用于数据库索引和搜索的键</font>。在注意力机制中，输入序列中的每个项（比如句 子中的每个单词）都有一个对应的键。这些键用于与查询进行匹配。 
+- <font color=red>值：类似于数据库中键-值对中的值</font>。它表示输入项的实际内容或表示。一 旦模型确定哪些键以及哪些输入部分与查询（当前关注的项）最相关，它就会检索相应的值。
+
+---
+
+### 【3.4.2】实现一个简化的自注意力python类 
 
