@@ -84,6 +84,7 @@ print("attention_score_22 = ", attention_score_22)
 # attention_score_22 =  tensor(1.8524)
 
 # 通过矩阵乘法计算所有词元对x2的的注意力分数(向量相似性， x_2点积x_i, i~6)
+# query_2.shape=(1,2) , keys.shape=(6,2), 则 attention_score_2.shape=(1,6)
 attention_score_2 = query_2 @ keys.T
 print("attention_score_2 = ", attention_score_2)
 # attention_score_2 =  tensor([1.2705, 1.8524, 1.8111, 1.0795, 0.5577, 1.5440])
