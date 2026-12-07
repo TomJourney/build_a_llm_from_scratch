@@ -18,7 +18,7 @@ print("inputs.shape[0] = ", inputs.shape[0])  # inputs.shape[0] =  6
 attn_scores_2 = torch.empty(inputs.shape[0])
 for i, x_i in enumerate(inputs):
     attn_scores_2[i] = torch.dot(x_i, query)
-print(attn_scores_2)
+print(attn_scores_2) # tensor([0.9544, 1.4950, 1.4754, 0.8434, 0.7070, 1.0865])
 
 # 归一化： 归一化的主要目的是获得总和为 1 的注意力权重。
 print("\n=== 归一化")
