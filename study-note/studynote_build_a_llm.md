@@ -1094,7 +1094,7 @@ print("\n备注：1.张量就是多维数组（向量或向量的向量）； 2.
 
 【图片说明】图 3-7 显示了一个输入序列，记为 $\vec{x}=(x^{(1)},x^{(2)},...,x^{(T)})$，它由$T$ 个元素组成，分别表示为$x^{(1)} $  到 $x^{(T)} $ 。这个序列 通常代表文本（如一个句子），并且该文本已经被转换为词元嵌入。
 
-<font color=red>上下文向量（context vector）定义：</font> 一种包含了序列中所有元素信息的嵌入向量。
+<font color=red>上下文向量（context vector）定义：</font> 一种包含了序列中所有元素信息的嵌入向量；是所有输入向量的加权总和，通过将每个输入向量与其对应的注意力权重相乘获得(p53)；
 
 - 上下文向量在自注意力机制中起着关键作用。它们的目的是通过结合序列中其他所有元素的信息，为输入序列（如一个句子）中的每个元素创建丰富表示，如图 3-7 所示。             
 - 稍后我们将添加可训练的权重，以帮助大语言模型学习如何构建这些上下文向量，使它们能用于生成下一个词元。           
@@ -1667,11 +1667,17 @@ print("context_vector_2 = ", context_vector_2)
 - <font color=red>键：类似于用于数据库索引和搜索的键</font>。在注意力机制中，输入序列中的每个项（比如句 子中的每个单词）都有一个对应的键。这些键用于与查询进行匹配。 
 - <font color=red>值：类似于数据库中键-值对中的值</font>。它表示输入项的实际内容或表示。一 旦模型确定哪些键以及哪些输入部分与查询（当前关注的项）最相关，它就会检索相应的值。
 
+#### 【3.4.1.3】基于QKV权重矩阵计算词元2的上下文向量的diy推导
+
+![image-20261207224613447diy](../study-note/pic/diy-0317.jpg)
+
 ---
 
 ### 【3.4.2】实现一个简化的自注意力python类 
 
-#### 【一个简化的自注意力类-】
+#### 【一个简化的自注意力类】
+
+【test0304_p63_simplified_self_attention_v1.py】
 
 ```python
 import torch
@@ -1685,27 +1691,77 @@ class SelfAttention_v1(nn.Module):
         self.W_query = nn.Parameter(torch.rand(d_in, d_out))
         self.W_key = nn.Parameter(torch.rand(d_in, d_out))
         self.W_value = nn.Parameter(torch.rand(d_in, d_out))
+        # W_query/W_key/W_value.shape = (3, 2)
 
     # 前向传播
     def forward(self, x):
-        # 计算查询向量， 键向量，值向量，即 QKV对给定向量x执行变换得到=> 查询，键以及值向量
+        # 步骤1： 执行矩阵向量乘法计算查询向量， 键向量，值向量，即 QKV对给定向量x执行变换得到=> 查询，键以及值向量
         # 如 x.shape=(1,3), W_key.shape=(3,2), 则 (keys,queries,values).shape=(1,2)
-        keys = x @ self.W_key
-        queries = x @ self.W_query
-        values = x @ self.W_value
-        # 通过词元x的查询向量与所有词元键向量组成矩阵的矩阵乘法： 计算所有词元对x的的注意力分数(向量相似性， x点积x_i, i~n)
-        # 如 queries.shape=(1,2) , keys.shape=(1,2), 则 attention_scores.shape=(1,1)
-        attention_scores = queries @ keys.T # omega
+        keys = x @ self.W_key  # => keys.shape = (1,2)
+        queries = x @ self.W_query # => queries.shape = (1,2)
+        values = x @ self.W_value # => values.shape = (1,2)
+        # 通过把 词元x的查询向量queries 与 所有词元键向量矩阵 执行矩阵乘法： 得到所有词元对x的的注意力分数(向量相似性， x点积x_i, i~n)
+        # attention_scores.shape=(1,1)
+        attention_scores = queries @ keys.T
         # 把注意力分数转换为注意力权重并归一化
         attention_scores_weights = torch.softmax(attention_scores/keys.shape[-1] ** 0.5, dim=-1) # 归一化
         # 通过对值向量进行加权求和来计算上下文向量: 其中， 注意力权重作为加权因子， 用于权衡每个值向量的重要性。
-        context_vector = attention_scores_weights @ values  # 创建上下文向量
+        context_vector = attention_scores_weights @ values  # 创建上下文向量： context_vector.shape = (1,2)
         return context_vector
 ```
 
 ![image-20261208071929665](../study-note/pic/0318.png)
 
+#### 【测试用例-简化的自注意力类】
 
+【test0304_p63_simplified_self_attention_v1_main.py】
+
+```python
+import torch
+from src.chapter03.test0304_p63_simplified_self_attention_v1 import SelfAttention_v1
+
+## 标题： 实现一个简化的自注意力python类
+# 6个词元的嵌入向量表示
+inputs = torch.tensor(
+    [
+        [0.43, 0.15, 0.89], # x_1
+        [0.55, 0.87, 0.66],
+        [0.57, 0.85, 0.64],
+        [0.22, 0.58, 0.33],
+        [0.77, 0.25, 0.10],
+        [0.05, 0.80, 0.55] # x_6
+    ]
+)
+
+x_2 = inputs[1]
+# 输入d_in的嵌入维度等于3， 输出d_out的嵌入维度等于2
+d_in = inputs.shape[1] # 3
+d_out = 2
+
+# 使用自注意力python类生成6个上下文向量
+print("\n===使用自注意力python类(SelfAttention_v1)生成6个上下文向量")
+torch.manual_seed(123)
+self_attention_v1 = SelfAttention_v1(d_in, d_out)
+print(self_attention_v1(inputs))
+
+# tensor([[0.2996, 0.8053],
+#         [0.3061, 0.8210],
+#         [0.3058, 0.8203],
+#         [0.2948, 0.7939],
+#         [0.2927, 0.7891],
+#         [0.2990, 0.8040]], grad_fn=<MmBackward0>)
+#
+```
+
+小结：自注意力机制包含了可训练的权重矩阵 $W_q, W_k, W_v$。这些矩阵将输入数据转换为查询向 量、键向量和值向量，这些组件在注意力机制中至关重要。
+
+### 【3.4.3】对简化的自注意力类进行优化
+
+可以通过使用 PyTorch 的 nn.Linear 层来进一步优化 SelfAttention_v1 的实现，当偏置 单元被禁用时，nn.Linear 层可以有效地执行矩阵乘法。
+
+相比手动实现 nn.Parameter(torch. rand(...))，<font color=red>使用 nn.Linear 的一个重要优势</font>是它提供了优化的权重初始化方案，从而有助 于模型训练的稳定性和有效性。
+
+【】
 
 
 
