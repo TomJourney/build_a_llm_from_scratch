@@ -2066,7 +2066,22 @@ print("=== attention_scores_weights = ", attention_scores_weights)
 
 <font color=red>图3-22说明： 可以理解为dropout掩码矩阵对注意力掩码矩阵进行线性变换，变换到 dropout掩码矩阵定义的线性空间</font>；
 
-
+```python
+# 步骤7： 基于pytorch的dropout实现应用于一个由1组成的6*6张量
+print("\n\n=== 步骤7： 基于pytorch的dropout实现应用于一个由1组成的6*6张量")
+torch.manual_seed(123)
+# 选择使用50%的dropout率
+dropout = torch.nn.Dropout(0.5)
+# 创建一个全1的矩阵
+example = torch.ones(6, 6)
+print("\n dropout(example) = ", dropout(example))
+# dropout(example) =  tensor([[2., 2., 0., 2., 2., 0.],
+#         [0., 0., 0., 2., 0., 2.],
+#         [2., 2., 2., 2., 0., 2.],
+#         [0., 2., 2., 0., 0., 2.],
+#         [0., 2., 0., 2., 0., 2.],
+#         [0., 2., 2., 2., 2., 0.]])
+```
 
 
 
