@@ -1,4 +1,4 @@
-[TOC]
+
 
 # 【README】
 
@@ -1809,7 +1809,7 @@ class SelfAttention_v2(nn.Module):
         self.W_value = nn.Linear(d_in, d_out, bias=qkv_bias)
 
     # 前向传播
-    # inputs: 表示所有词元向量
+    # inputs: 表示所有词元向量 inputs.shape=(6,3)
     def forward(self, inputs):
         keys = self.W_key(inputs)       # 使用 W_k权重矩阵 对所有词元进行线性变换得到 键矩阵 => (6,2)
         queries = self.W_query(inputs)  # 使用 W_q权重矩阵 对所有词元进行线性变换得到 查询矩阵 => (6,2)
@@ -1890,11 +1890,181 @@ print("self_attention_v2(inputs) = ", self_attention_v2(inputs))
 - 因果机制：因果机制的 作用是调整注意力机制，防止模型访问序列中未来的信息，这在语言建模等任务中尤为重要，因 为每个词的预测只能依赖之前出现的词。
 - 多头机制：涉及将注意力机制分成多个“头”。每个头会学习数据的不同特征，使模型能够在 不同的位置同时关注来自不同表示子空间的信息。这能够提升模型在复杂任务中的性能。
 
+<br>
 
+---
 
+## 【3.5】利用因果注意力隐藏未来词汇
 
+<font color=red>因果注意力（也称为掩码注意力）是一种特殊的自注意力形式</font>。它限制模型在处理任何给定词元时，只能基于序列中的先前和当前输入来计算注意力分数，而标准的自注意力机 制可以一次性访问整个输入序列。
 
+<font color=red>因果注意力定义</font>：序列中第 *i* 个位置只能关注第 1 到第 *i* 个位置（包括自己），不能看到之后位置的注意力。
 
+### 【3.5.0】创建因果注意力机制的方法概述
+
+修改标准自注意力机制来创建因果注意力机制，这是在后续章节中开发 大语言模型的<font color=red>关键步骤</font>。
+
+- 对于每个处理的词元，需要掩码当前 词元之后的后续词元，如图 3-19 所示。我们会<font color=red>掩码对角线以上的注意力权重</font>，并归一化未掩码 的注意力权重，使得每一行的权重之和为 1。
+
+![image-20261210063917170](/Users/rong/build_a_llm_from_scratch/study-note/pic/0319.png)
+
+### 【3.5.1】因果注意力的掩码实现
+
+![image-20261210064232317](../study-note/pic/0320.png)
+
+【步骤1】生产注意力权重 
+
+```python
+# 步骤1：生成注意力权重
+print("\n===步骤1：生成注意力权重")
+# inputs.shape = (6,3); queries.shape=(6,2); keys.shape=(6,2)
+queries = self_attention_v2.W_query(inputs)
+keys = self_attention_v2.W_key(inputs)
+print("========= inputs.shape = ", inputs.shape, "; queries.shape = ", queries.shape, "; keys.shape = ", keys.shape)
+# 基于 查询矩阵，键矩阵生成所有词元的注意力分数
+# attention_scores.shape = (6,6)
+attention_scores = queries @ keys.T
+attention_scores_weights = torch.softmax(attention_scores / keys.shape[-1] * 0.5, dim=-1)
+print("\n attention_scores_weights = ", attention_scores_weights)
+# attention_scores_weights =  tensor([[0.1754, 0.1661, 0.1663, 0.1626, 0.1687, 0.1610],
+#         [0.1793, 0.1666, 0.1667, 0.1606, 0.1668, 0.1599],
+#         [0.1791, 0.1666, 0.1667, 0.1607, 0.1668, 0.1600],
+#         [0.1736, 0.1667, 0.1668, 0.1633, 0.1665, 0.1630],
+#         [0.1723, 0.1668, 0.1668, 0.1639, 0.1664, 0.1638],
+#         [0.1758, 0.1667, 0.1667, 0.1623, 0.1667, 0.1618]],
+#        grad_fn=<SoftmaxBackward0>)
+print("attention scores.shape = ", attention_scores.shape)
+```
+
+【步骤2】创建对角阵：使用 PyTorch 的 tril 函数来实现第(2)步，该函数可以创建一个对角线以上元素为 0 的掩码。
+
+```python
+# 步骤2： 创建掩码矩阵
+print("\n===步骤2： 创建掩码矩阵（对角线以上为0的掩码）")
+context_length = attention_scores.shape[0] # 6 
+mask_simple = torch.tril(torch.ones(context_length, context_length))
+print("\n===掩码矩阵：mask_simple = ", mask_simple)
+# 掩码矩阵：mask_simple =  tensor([[1., 0., 0., 0., 0., 0.],
+#         [1., 1., 0., 0., 0., 0.],
+#         [1., 1., 1., 0., 0., 0.],
+#         [1., 1., 1., 1., 0., 0.],
+#         [1., 1., 1., 1., 1., 0.],
+#         [1., 1., 1., 1., 1., 1.]])
+```
+
+【步骤3】使用掩码矩阵与注意力权重矩阵相乘，使对角线上方的值变为0
+
+```python
+# 步骤3：使用掩码矩阵与注意力权重矩阵相乘，使对角线上方的值变为0
+print("\n\n===步骤3：使用掩码矩阵与注意力权重矩阵相乘，使对角线上方的值变为0")
+mask_simple = attention_scores_weights * mask_simple
+print("\n===mask_simple = ", mask_simple)
+# ===mask_simple =  tensor([[0.1754, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
+#         [0.1793, 0.1666, 0.0000, 0.0000, 0.0000, 0.0000],
+#         [0.1791, 0.1666, 0.1667, 0.0000, 0.0000, 0.0000],
+#         [0.1736, 0.1667, 0.1668, 0.1633, 0.0000, 0.0000],
+#         [0.1723, 0.1668, 0.1668, 0.1639, 0.1664, 0.0000],
+#         [0.1758, 0.1667, 0.1667, 0.1623, 0.1667, 0.1618]],
+#        grad_fn=<MulBackward0>)
+```
+
+【步骤4】重新归一化注意力权重， 使每一行的总和再次为1
+
+```python
+print("\n\n===步骤4： 重新归一化注意力权重， 使每一行的总和再次为1.")
+row_nums = mask_simple.sum(dim=-1, keepdim=True)
+mask_simple_norm = mask_simple / row_nums
+print("\n=== 掩码后的归一化注意力权重矩阵 mask_simple_norm = ", mask_simple_norm)
+# 归一化后的注意力权重矩阵 mask_simple_norm =  tensor([[1.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
+#         [0.5183, 0.4817, 0.0000, 0.0000, 0.0000, 0.0000],
+#         [0.3495, 0.3251, 0.3254, 0.0000, 0.0000, 0.0000],
+#         [0.2590, 0.2487, 0.2488, 0.2435, 0.0000, 0.0000],
+#         [0.2061, 0.1994, 0.1995, 0.1960, 0.1990, 0.0000],
+#         [0.1758, 0.1667, 0.1667, 0.1623, 0.1667, 0.1618]],
+#        grad_fn=<DivBackward0>)
+```
+
+【补充说明】信息泄露
+
+- softmax 函数在数学上的优雅之处在于，尽管最初所有位置都在分母中，但掩码和重新归 一化之后，被掩码的位置的效果被消除——它们不会以任何实际的方式影响 softmax 分数。
+- 简而言之，掩码和重新归一化之后，注意力权重的分布就像最初仅在未掩码的位置计算 一样。这保证了不会有来自未来或其他被掩码的词元的信息泄露。
+
+<font color=red>让我们利用 softmax 函数的数学特性</font>，以更少的步骤更高效地计算掩码后的注意力权重，如图 3-21 所示。
+
+![image-20261210071712061](../study-note/pic/0321.png)
+
+【步骤5】基于注意力分数矩阵创建掩码矩阵(对角线右上方的元素设置为负无穷大)
+
+softmax 函数会将其输入转换为一个概率分布。当输入中出现负无穷大值（–∞）时，softmax 函数会将这些值视为零概率。（从数学角度来看，这是因为 $e^{–∞}$无限接近于 0。）
+
+```python
+## 步骤5： 基于注意力分数矩阵创建掩码矩阵(对角线右上方的元素设置为负无穷大)
+## 通过创建一个对角线以上是1的掩码，并将这些1替换为负无穷大（-inf），来实现更高效的掩码方法
+print("\n\n=== 步骤5： 通过创建一个对角线以上是1的掩码，并将这些1替换为负无穷大（-inf），来实现更高效的掩码方法")
+mask = torch.triu(torch.ones(context_length, context_length), diagonal=1)
+print("\nmask = ", mask)
+# mask =  tensor([[0., 1., 1., 1., 1., 1.],
+#         [0., 0., 1., 1., 1., 1.],
+#         [0., 0., 0., 1., 1., 1.],
+#         [0., 0., 0., 0., 1., 1.],
+#         [0., 0., 0., 0., 0., 1.],
+#         [0., 0., 0., 0., 0., 0.]])
+
+# 把 attention_scores 中 mask 为 True（非 0）的位置替换成负无穷。
+print("替换前的 attention_scores = ", attention_scores)
+# 替换前的 attention_scores =  tensor([[ 0.2899,  0.0716,  0.0760, -0.0138,  0.1344, -0.0511],
+#         [ 0.4656,  0.1723,  0.1751,  0.0259,  0.1771,  0.0085],
+#         [ 0.4594,  0.1703,  0.1731,  0.0259,  0.1745,  0.0090],
+#         [ 0.2642,  0.1024,  0.1036,  0.0186,  0.0973,  0.0122],
+#         [ 0.2183,  0.0874,  0.0882,  0.0177,  0.0786,  0.0144],
+#         [ 0.3408,  0.1270,  0.1290,  0.0198,  0.1290,  0.0078]],
+#        grad_fn=<MmBackward0>)
+
+masked = attention_scores.masked_fill(mask.bool(), -torch.inf)
+print("\n 掩码矩阵 masked = ", masked)
+# masked =  tensor([[0.2899,   -inf,   -inf,   -inf,   -inf,   -inf],
+#         [0.4656, 0.1723,   -inf,   -inf,   -inf,   -inf],
+#         [0.4594, 0.1703, 0.1731,   -inf,   -inf,   -inf],
+#         [0.2642, 0.1024, 0.1036, 0.0186,   -inf,   -inf],
+#         [0.2183, 0.0874, 0.0882, 0.0177, 0.0786,   -inf],
+#         [0.3408, 0.1270, 0.1290, 0.0198, 0.1290, 0.0078]],
+#        grad_fn=<MaskedFillBackward0>)
+```
+
+【步骤6】使用softmax函数对掩码矩阵归一化
+
+```python
+## 步骤6： 使用softmax函数对掩码矩阵归一化
+print("\n\n=== 步骤6： 使用softmax函数对掩码矩阵归一化")
+attention_scores_weights = torch.softmax(masked / keys.shape[-1] ** 0.5, dim=-1)
+print("=== attention_scores_weights = ", attention_scores_weights)
+# === attention_scores_weights =  tensor([[1.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
+#         [0.5517, 0.4483, 0.0000, 0.0000, 0.0000, 0.0000],
+#         [0.3800, 0.3097, 0.3103, 0.0000, 0.0000, 0.0000],
+#         [0.2758, 0.2460, 0.2462, 0.2319, 0.0000, 0.0000],
+#         [0.2175, 0.1983, 0.1984, 0.1888, 0.1971, 0.0000],
+#         [0.1935, 0.1663, 0.1666, 0.1542, 0.1666, 0.1529]],
+#        grad_fn=<SoftmaxBackward0>)
+```
+
+步骤1-步骤6，参见 【test0305_p67_causal_attention_create_mask_matrix.py】
+
+### 【3.5.2】利用 dropout 掩码额外的注意力权重
+
+<font color=red>dropout定义</font>：一种防止过拟合的正则化方法； **训练时随机把一部分神经元的输出置为 0**，每次前向传播丢掉的位置都不一样。
+
+- dropout 是深度学习中的一种技术，通过在训练过程中随机忽略一些隐藏层单元来有效地“丢 弃”它们。这种方法有助于减少模型对特定隐藏层单元的依赖，从而避免过拟合。需要强调的是， dropout 仅在训练期间使用，训练结束后会被取消。
+
+在 Transformer 架构中，一些包括 GPT 在内的模型<font color=red>通常会在两个特定时间点使用注意力机制 中的 dropout</font>：
+
+- 一是计算注意力权重之后
+- 二是将这些权重应用于值向量之后
+
+如图 3-22 所示， 我们将在计算注意力权重之后应用 dropout 掩码，因为这是实践中更常见的做法。
+
+![image-20261210071523000](../study-note/pic/0322.png)
+
+<font color=red>图3-22说明： 可以理解为dropout掩码矩阵对注意力掩码矩阵进行线性变换，变换到 dropout掩码矩阵定义的线性空间</font>；
 
 
 

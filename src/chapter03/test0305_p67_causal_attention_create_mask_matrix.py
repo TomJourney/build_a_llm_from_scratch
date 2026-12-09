@@ -15,9 +15,8 @@ inputs = torch.tensor(
     ]
 )
 
-x_2 = inputs[1]
 # 输入d_in的嵌入维度等于3， 输出d_out的嵌入维度等于2
-d_in = inputs.shape[1]
+d_in = inputs.shape[1] # 3
 d_out = 2
 
 # 使用自注意力python类生成6个上下文向量
@@ -81,12 +80,30 @@ print("\n=== 掩码后的归一化注意力权重矩阵 mask_simple_norm = ", ma
 #         [0.1758, 0.1667, 0.1667, 0.1623, 0.1667, 0.1618]],
 #        grad_fn=<DivBackward0>)
 
-## 步骤5： 对注意力权重矩阵掩码进行优化：
+## 步骤5： 基于注意力分数矩阵创建掩码矩阵(对角线右上方的元素设置为无穷大)
 ## 通过创建一个对角线以上是1的掩码，并将这些1替换为负无穷大（-inf），来实现更高效的掩码方法
 print("\n\n=== 步骤5： 通过创建一个对角线以上是1的掩码，并将这些1替换为负无穷大（-inf），来实现更高效的掩码方法")
 mask = torch.triu(torch.ones(context_length, context_length), diagonal=1)
+print("\nmask = ", mask)
+# mask =  tensor([[0., 1., 1., 1., 1., 1.],
+#         [0., 0., 1., 1., 1., 1.],
+#         [0., 0., 0., 1., 1., 1.],
+#         [0., 0., 0., 0., 1., 1.],
+#         [0., 0., 0., 0., 0., 1.],
+#         [0., 0., 0., 0., 0., 0.]])
+
+# 把 attention_scores 中 mask 为 True（非 0）的位置替换成负无穷。
+print("替换前的 attention_scores = ", attention_scores)
+# 替换前的 attention_scores =  tensor([[ 0.2899,  0.0716,  0.0760, -0.0138,  0.1344, -0.0511],
+#         [ 0.4656,  0.1723,  0.1751,  0.0259,  0.1771,  0.0085],
+#         [ 0.4594,  0.1703,  0.1731,  0.0259,  0.1745,  0.0090],
+#         [ 0.2642,  0.1024,  0.1036,  0.0186,  0.0973,  0.0122],
+#         [ 0.2183,  0.0874,  0.0882,  0.0177,  0.0786,  0.0144],
+#         [ 0.3408,  0.1270,  0.1290,  0.0198,  0.1290,  0.0078]],
+#        grad_fn=<MmBackward0>)
+
 masked = attention_scores.masked_fill(mask.bool(), -torch.inf)
-print("\nmasked = ", masked)
+print("\n 掩码矩阵 masked = ", masked)
 # masked =  tensor([[0.2899,   -inf,   -inf,   -inf,   -inf,   -inf],
 #         [0.4656, 0.1723,   -inf,   -inf,   -inf,   -inf],
 #         [0.4594, 0.1703, 0.1731,   -inf,   -inf,   -inf],
@@ -95,8 +112,8 @@ print("\nmasked = ", masked)
 #         [0.3408, 0.1270, 0.1290, 0.0198, 0.1290, 0.0078]],
 #        grad_fn=<MaskedFillBackward0>)
 
-## 步骤6： 对上述掩码矩阵应用softmax函数归一化即可
-print("\n\n=== 步骤6： 对上述掩码矩阵应用softmax函数归一化即可")
+## 步骤6： 使用softmax函数对掩码矩阵归一化
+print("\n\n=== 步骤6： 使用softmax函数对掩码矩阵归一化")
 attention_scores_weights = torch.softmax(masked / keys.shape[-1] ** 0.5, dim=-1)
 print("=== attention_scores_weights = ", attention_scores_weights)
 # === attention_scores_weights =  tensor([[1.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
