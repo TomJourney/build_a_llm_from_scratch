@@ -1696,19 +1696,46 @@ class SelfAttention_v1(nn.Module):
     # 前向传播
     def forward(self, x):
         # 步骤1： 执行矩阵向量乘法计算查询向量， 键向量，值向量，即 QKV对给定向量x执行变换得到=> 查询，键以及值向量
-        # 如 x.shape=(1,3), W_key.shape=(3,2), 则 (keys,queries,values).shape=(1,2)
-        keys = x @ self.W_key  # => keys.shape = (1,2)
-        queries = x @ self.W_query # => queries.shape = (1,2)
-        values = x @ self.W_value # => values.shape = (1,2)
+        # 如 x.shape=(6,3), W_key.shape=(3,2), 则 (keys,queries,values).shape=(6,2)
+        keys = x @ self.W_key  # => keys.shape = (6,2)
+        queries = x @ self.W_query # => queries.shape = (6,2)
+        values = x @ self.W_value # => values.shape = (6,2)
         # 通过把 词元x的查询向量queries 与 所有词元键向量矩阵 执行矩阵乘法： 得到所有词元对x的的注意力分数(向量相似性， x点积x_i, i~n)
-        # attention_scores.shape=(1,1)
+        # attention_scores.shape=(6,6)
         attention_scores = queries @ keys.T
         # 把注意力分数转换为注意力权重并归一化
+        # attention_scores_weights.shape = (6,6)
         attention_scores_weights = torch.softmax(attention_scores/keys.shape[-1] ** 0.5, dim=-1) # 归一化
         # 通过对值向量进行加权求和来计算上下文向量: 其中， 注意力权重作为加权因子， 用于权衡每个值向量的重要性。
-        context_vector = attention_scores_weights @ values  # 创建上下文向量： context_vector.shape = (1,2)
+        # 创建上下文向量： context_vector.shape = (6,2)
+        context_vector = attention_scores_weights @ values  
+        print("\n========== 我是分割线 start ==========")
+        print("x = ", x)
+        print("keys.shape = ", keys.shape, "; questions.shape = ", queries.shape, "; values.shape = ", values.shape)
+        print("attention_scores.shape = ", attention_scores.shape)
+        print("attention_scores_weights.shape = ", attention_scores_weights.shape, "; context_vector = ", context_vector.shape)
+        print("\n========== 我是分割线 end ==========\n")
         return context_vector
 ```
+
+【维度打印结果】
+
+```python
+# ========== 我是分割线 start ==========
+# x =  tensor([[0.4300, 0.1500, 0.8900],
+#         [0.5500, 0.8700, 0.6600],
+#         [0.5700, 0.8500, 0.6400],
+#         [0.2200, 0.5800, 0.3300],
+#         [0.7700, 0.2500, 0.1000],
+#         [0.0500, 0.8000, 0.5500]])
+# keys.shape =  torch.Size([6, 2]) ; questions.shape =  torch.Size([6, 2]) ; values.shape =  torch.Size([6, 2])
+# attention_scores.shape =  torch.Size([6, 6])
+# attention_scores_weights.shape =  torch.Size([6, 6]) ; context_vector =  torch.Size([6, 2])
+# 
+# ========== 我是分割线 end ==========
+```
+
+
 
 ![image-20261208071929665](../study-note/pic/0318.png)
 
@@ -1761,7 +1788,7 @@ print(self_attention_v1(inputs))
 
 相比手动实现 nn.Parameter(torch. rand(...))，<font color=red>使用 nn.Linear 的一个重要优势</font>是它提供了优化的权重初始化方案，从而有助 于模型训练的稳定性和有效性。
 
-【】
+#### 【PyTorch的nn.Linear层来优化 SelfAttention_v1 的实现】
 
 
 
