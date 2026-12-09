@@ -14,7 +14,6 @@ inputs = torch.tensor(
     ]
 )
 
-x_2 = inputs[1]
 # 输入d_in的嵌入维度等于3， 输出d_out的嵌入维度等于2
 d_in = inputs.shape[1] # 3
 d_out = 2
