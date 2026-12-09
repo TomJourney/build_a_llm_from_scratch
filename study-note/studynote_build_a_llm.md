@@ -1694,12 +1694,13 @@ class SelfAttention_v1(nn.Module):
         # W_query/W_key/W_value.shape = (3, 2)
 
     # 前向传播
-    def forward(self, x):
+    # inputs表示所有词元向量(行向量)
+    def forward(self, inputs):
         # 步骤1： 执行矩阵向量乘法计算查询向量， 键向量，值向量，即 QKV对给定向量x执行变换得到=> 查询，键以及值向量
-        # 如 x.shape=(6,3), W_key.shape=(3,2), 则 (keys,queries,values).shape=(6,2)
-        keys = x @ self.W_key  # => keys.shape = (6,2)
-        queries = x @ self.W_query # => queries.shape = (6,2)
-        values = x @ self.W_value # => values.shape = (6,2)
+        # 如 inputs.shape=(6,3), W_key.shape=(3,2), 则 (keys,queries,values).shape=(6,2)
+        keys = inputs @ self.W_key  # => keys.shape = (6,2)
+        queries = inputs @ self.W_query # => queries.shape = (6,2)
+        values = inputs @ self.W_value # => values.shape = (6,2)
         # 通过把 词元x的查询向量queries 与 所有词元键向量矩阵 执行矩阵乘法： 得到所有词元对x的的注意力分数(向量相似性， x点积x_i, i~n)
         # attention_scores.shape=(6,6)
         attention_scores = queries @ keys.T
@@ -1708,9 +1709,9 @@ class SelfAttention_v1(nn.Module):
         attention_scores_weights = torch.softmax(attention_scores/keys.shape[-1] ** 0.5, dim=-1) # 归一化
         # 通过对值向量进行加权求和来计算上下文向量: 其中， 注意力权重作为加权因子， 用于权衡每个值向量的重要性。
         # 创建上下文向量： context_vector.shape = (6,2)
-        context_vector = attention_scores_weights @ values  
+        context_vector = attention_scores_weights @ values
         print("\n========== 我是分割线 start ==========")
-        print("x = ", x)
+        print("inputs = ", inputs)
         print("keys.shape = ", keys.shape, "; questions.shape = ", queries.shape, "; values.shape = ", values.shape)
         print("attention_scores.shape = ", attention_scores.shape)
         print("attention_scores_weights.shape = ", attention_scores_weights.shape, "; context_vector = ", context_vector.shape)
@@ -1722,7 +1723,7 @@ class SelfAttention_v1(nn.Module):
 
 ```python
 # ========== 我是分割线 start ==========
-# x =  tensor([[0.4300, 0.1500, 0.8900],
+# inputs =  tensor([[0.4300, 0.1500, 0.8900],
 #         [0.5500, 0.8700, 0.6600],
 #         [0.5700, 0.8500, 0.6400],
 #         [0.2200, 0.5800, 0.3300],
@@ -1781,6 +1782,8 @@ print(self_attention_v1(inputs))
 ```
 
 小结：自注意力机制包含了可训练的权重矩阵 $W_q, W_k, W_v$。这些矩阵将输入数据转换为查询向 量、键向量和值向量，这些组件在注意力机制中至关重要。
+
+<br>
 
 ### 【3.4.3】对简化的自注意力类进行优化
 
