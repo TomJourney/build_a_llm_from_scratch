@@ -2083,11 +2083,207 @@ print("\n dropout(example) = ", dropout(example))
 #         [0., 2., 2., 2., 2., 0.]])
 ```
 
+#### 【3.5.2.1】对注意力权重矩阵进行 dropout 操作
 
+```python
+print("\n\n=== 步骤7： 基于pytorch的dropout实现应用于一个由1组成的6*6张量")
+torch.manual_seed(123)
+# 选择使用50%的dropout率
+dropout = torch.nn.Dropout(0.5)
 
+# 步骤8： 对注意力权重矩阵进行dropout操作
+print("\n\n=== 步骤8： 对注意力权重矩阵进行dropout操作")
+attention_scores_weights = torch.softmax(masked / keys.shape[-1] ** 0.5, dim=-1)
+torch.manual_seed(123)
+print("\ndropout(attention_scores_weights) = ", dropout(attention_scores_weights))
+# dropout(attention_scores_weights) =  tensor([[2.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
+#         [0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
+#         [0.7599, 0.6194, 0.6206, 0.0000, 0.0000, 0.0000],
+#         [0.0000, 0.4921, 0.4925, 0.0000, 0.0000, 0.0000],
+#         [0.0000, 0.3966, 0.0000, 0.3775, 0.0000, 0.0000],
+#         [0.0000, 0.3327, 0.3331, 0.3084, 0.3331, 0.0000]],
+#        grad_fn=<MulBackward0>)
+```
 
+步骤7~步骤8，参见 【test0305_p71_causal_attention_mask_matrix_drouout.py】
 
+---
 
+<br>
+
+### 【3.5.3】实现一个简化的因果注意力类（封装因果注意力+dropout）
+
+把因果注意力和 dropout 封装到python类中。<font color=red>这个类将成为开发多头注意力的基础，而多头注意力是我们最终实现的注意力类</font>。
+
+【test0305_p72_simple_causal_attention_module.py】
+
+```python
+import torch
+import torch.nn as nn
+
+## 标题： 实现一个简化的因果注意力类 (Causal Attention)
+# 使用因果注意力与dropout修改自注意力类，修改后的类将成为开发多头注意力的基础
+# 而多头注意力是我们最终实现的注意力类
+
+class CausalAttention(torch.nn.Module):
+    def __init__(self, d_in, d_out, context_length, dropout, qkv_bias=False):
+        super().__init__()
+        # 定义3个权重矩阵, W_q, W_k, W_v
+        self.W_query = nn.Linear(d_in, d_out, bias=qkv_bias)
+        self.W_key = nn.Linear(d_in, d_out, bias=qkv_bias)
+        self.W_value = nn.Linear(d_in, d_out, bias=qkv_bias)
+        # 与之前的注意力类相比，多了一个dropout层
+        self.dropout = nn.Dropout(dropout)
+
+        # 这段代码在创建因果注意力掩码（causal mask），作用是让模型在处理某个词时看不到它后面的词。它常见于 GPT 这类自回归模型的注意力层。
+        # triu 是 "triangle upper"，只保留上三角，其余置 0。diagonal=1 表示从主对角线往上一格开始保留，所以主对角线本身也是 0：
+        # [[0, 1, 1, 1],
+        #  [0, 0, 1, 1],
+        #  [0, 0, 0, 1],
+        #  [0, 0, 0, 0]]
+        # self.register_buffer('mask', ...)：把矩阵注册为模块的 buffer，之后用 self.mask 访问。
+        self.register_buffer(
+            'mask',
+            torch.triu(torch.ones(context_length, context_length),
+            diagonal=1)
+        )
+
+    # 前向传播
+    def forward(self, batch):
+        # batch批量输入是三维张量，其中包含 b 个输入文本，每个文本有 num_tokens 个词元，每个词元是一个【d_in】维的嵌入向量。
+        b, num_tokens, d_in = batch.shape
+        print("batch.shape = ", batch.shape)
+
+        # 计算批量输入中每个批量的所有词元的向量，包括键,查询，值向量
+        keys = self.W_key(batch)
+        queries = self.W_query(batch)
+        values = self.W_value(batch)
+        print("keys.shape = ", keys.shape, ", queries.shape = ", queries.shape, ", values.shape = ", values.shape)
+        # keys.shape =  torch.Size([2, 6, 2]) , queries.shape =  torch.Size([2, 6, 2]) , values.shape =  torch.Size([2, 6, 2])
+
+        # 将维度1与维度2转置， 将批维度保持在第一个位置（0）
+        attention_scores = queries @ keys.transpose(1, 2)
+        print("keys.transpose(1, 2).shape = ", keys.transpose(1, 2).shape, ", attention_scores.shape = ", attention_scores.shape)
+        # keys.transpose(1, 2).shape =  torch.Size([2, 2, 6]) , attention_scores.shape =  torch.Size([2, 6, 6])
+
+        # 在pytorch中， 所有以下划线结尾的操作都会直接作用于原数据， 从而减少不必要的内存复制
+        # 把注意力分数中"未来位置"的值改成负无穷，让当前词无法关注它后面的词。
+        # self.mask 来自 self.register_buffer('mask',*) 定义
+        # self.mask.bool()：把之前的 0/1 矩阵转成布尔值
+        # [:num_tokens, :num_tokens]：只截取左上角和当前输入一样大的部分。比如 context_length 是 1024，但这次只输入了 3 个词，就只取 3×3。
+        # masked_fill_(条件, 值)：在条件为 True 的位置填入指定值。末尾的下划线 _ 表示原地操作，直接修改 attention_scores，不用写 attention_scores = ...。
+        attention_scores.masked_fill_(
+            self.mask.bool()[:num_tokens, :num_tokens], -torch.inf
+        )
+
+        # 计算注意力权重
+        attention_scores_weights = torch.softmax(
+            attention_scores / keys.shape[-1] ** 0.5, dim=-1
+        )
+        # 对注意力权重执行dropout， 随机忽略隐藏层单元，避免过拟合
+        attention_scores_weights = self.dropout(attention_scores_weights)
+        context_vector = attention_scores_weights @ values
+        return context_vector
+```
+
+【测试用例-测试因果注意力类-test0305_p72_simple_causal_attention_module_main.py】
+
+```python
+import torch
+from src.chapter03.test0305_p72_simple_causal_attention_module import CausalAttention
+## 标题： 实现一个简化的自注意力python类
+# 6个词元的嵌入向量表示
+inputs = torch.tensor(
+    [
+        [0.43, 0.15, 0.89], # x_1
+        [0.55, 0.87, 0.66],
+        [0.57, 0.85, 0.64],
+        [0.22, 0.58, 0.33],
+        [0.77, 0.25, 0.10],
+        [0.05, 0.80, 0.55] # x_6
+    ]
+)
+
+# 输入d_in的嵌入维度等于3， 输出d_out的嵌入维度等于2
+d_in = inputs.shape[1] # 3
+d_out = 2
+
+# 步骤1：模拟批量输入 （通过复制输入文本示例来模拟批量输入，包含2个输入文本，即2个批次，每个批次有6个词元，每个词元有3维）
+print("\n\n=== 步骤1：模拟批量输入")
+batch_inputs = torch.stack((inputs, inputs), dim=0)
+print("\nbatch.shape = ", batch_inputs.shape)
+print("batch = ", batch_inputs) # torch.Size([2, 6, 3])
+# batch =  tensor([[[0.4300, 0.1500, 0.8900],
+#          [0.5500, 0.8700, 0.6600],
+#          [0.5700, 0.8500, 0.6400],
+#          [0.2200, 0.5800, 0.3300],
+#          [0.7700, 0.2500, 0.1000],
+#          [0.0500, 0.8000, 0.5500]],
+#
+#         [[0.4300, 0.1500, 0.8900],
+#          [0.5500, 0.8700, 0.6600],
+#          [0.5700, 0.8500, 0.6400],
+#          [0.2200, 0.5800, 0.3300],
+#          [0.7700, 0.2500, 0.1000],
+#          [0.0500, 0.8000, 0.5500]]])
+
+# 第2步：使用因果注意力类CausalAttention生成6个上下文向量
+print("\n===第2步：使用因果注意力类CausalAttention生成6个上下文向量")
+torch.manual_seed(123)
+context_length = batch_inputs.shape[1]
+print("context_length = ", context_length) # 6
+causal_attention = CausalAttention(d_in, d_out, context_length, 0.0)
+context_vectors = causal_attention(batch_inputs)
+print("\n===context_vectors = ", context_vectors)
+# ===context_vectors =  tensor([[[-0.5337, -0.1051],
+#          [-0.5323, -0.1080],
+#          [-0.5323, -0.1079],
+#          [-0.5297, -0.1076],
+#          [-0.5311, -0.1066],
+#          [-0.5299, -0.1081]],
+#
+#         [[-0.5337, -0.1051],
+#          [-0.5323, -0.1080],
+#          [-0.5323, -0.1079],
+#          [-0.5297, -0.1076],
+#          [-0.5311, -0.1066],
+#          [-0.5299, -0.1081]]], grad_fn=<UnsafeViewBackward0>)
+```
+
+【attention_scores.masked_fill_()方法的作用：掩码，产生因果注意力分数矩阵】
+
+```python
+#========= masked_fill_之前， attention_scores =  tensor([[[0.3111, 0.3479, 0.3471, 0.1714, 0.2350, 0.1928],
+#         [0.1655, 0.2602, 0.2576, 0.1445, 0.1384, 0.1790],
+#         [0.1667, 0.2602, 0.2577, 0.1443, 0.1391, 0.1784],
+#         [0.0510, 0.1080, 0.1064, 0.0643, 0.0476, 0.0835],
+#         [0.1415, 0.1875, 0.1863, 0.0987, 0.1121, 0.1174],
+#         [0.0476, 0.1192, 0.1171, 0.0731, 0.0477, 0.0966]],
+#
+#        [[0.3111, 0.3479, 0.3471, 0.1714, 0.2350, 0.1928],
+#         [0.1655, 0.2602, 0.2576, 0.1445, 0.1384, 0.1790],
+#         [0.1667, 0.2602, 0.2577, 0.1443, 0.1391, 0.1784],
+#         [0.0510, 0.1080, 0.1064, 0.0643, 0.0476, 0.0835],
+#         [0.1415, 0.1875, 0.1863, 0.0987, 0.1121, 0.1174],
+#         [0.0476, 0.1192, 0.1171, 0.0731, 0.0477, 0.0966]]],
+#       grad_fn=<UnsafeViewBackward0>)
+#========== masked_fill_之后， attention_scores =  tensor([[[0.3111,   -inf,   -inf,   -inf,   -inf,   -inf],
+#         [0.1655, 0.2602,   -inf,   -inf,   -inf,   -inf],
+#         [0.1667, 0.2602, 0.2577,   -inf,   -inf,   -inf],
+#         [0.0510, 0.1080, 0.1064, 0.0643,   -inf,   -inf],
+#         [0.1415, 0.1875, 0.1863, 0.0987, 0.1121,   -inf],
+#         [0.0476, 0.1192, 0.1171, 0.0731, 0.0477, 0.0966]],
+#
+#        [[0.3111,   -inf,   -inf,   -inf,   -inf,   -inf],
+#         [0.1655, 0.2602,   -inf,   -inf,   -inf,   -inf],
+#         [0.1667, 0.2602, 0.2577,   -inf,   -inf,   -inf],
+#         [0.0510, 0.1080, 0.1064, 0.0643,   -inf,   -inf],
+#         [0.1415, 0.1875, 0.1863, 0.0987, 0.1121,   -inf],
+#         [0.0476, 0.1192, 0.1171, 0.0731, 0.0477, 0.0966]]],
+#       grad_fn=<MaskedFillBackward0>)
+```
+
+<br>
 
 
 
