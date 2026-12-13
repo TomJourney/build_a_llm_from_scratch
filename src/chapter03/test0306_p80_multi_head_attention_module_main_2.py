@@ -16,6 +16,8 @@ inputs = torch.tensor(
     ]
 )
 
+print("inputs.shape = ", inputs.shape)
+
 # 步骤1：模拟批量输入
 print("\n\n=== 步骤1：模拟批量输入")
 batch_inputs = torch.stack((inputs, inputs), dim=0)
@@ -38,12 +40,15 @@ print("\nbatch = ", batch_inputs)
 
 print("\n\n=== 步骤2： 使用多头注意力类计算上下文向量")
 torch.manual_seed(123)
-batch_size, context_length, d_in = batch_inputs.shape # 2, 6, 3
+batch_size, context_length, d_in = batch_inputs.shape # (2, 6, 3)
 d_out = 2
+
+# 创建多头注意力实例, d_in=3, d_out=2, context_length=6
 multi_head_attention = MultiHeadAttention(d_in, d_out, context_length, 0.0, num_heads=2)
+# 使用多头注意力计算上下文向量
 context_vector = multi_head_attention(batch_inputs)
-print("\ncontext_vector = ", context_vector)
-print("\nontext_vector.shape = ", context_vector.shape)
+print("\nontext_vector.shape = ", context_vector.shape) # (2, 6, 2)
+print("\ncontext_vector = ", context_vector) #
 # context_vector =  tensor([[[0.3190, 0.4858],
 #          [0.2943, 0.3897],
 #          [0.2856, 0.3593],
@@ -57,7 +62,3 @@ print("\nontext_vector.shape = ", context_vector.shape)
 #          [0.2693, 0.3873],
 #          [0.2639, 0.3928],
 #          [0.2575, 0.4028]]], grad_fn=<ViewBackward0>)
-#
-# ontext_vector.shape =  torch.Size([2, 6, 2])
-
-

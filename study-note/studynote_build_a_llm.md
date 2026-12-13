@@ -2467,7 +2467,7 @@ print("\n===context_vectors = ", context_vectors)
 【结果说明】
 
 - 结果中的 context_vecs 张量的第一维是 2，因为我们有两个输入文本（输入文本是重复的，所 以这些上下文向量完全相同）。第二维表示每个输入中的 6 个词元。第三维表示每个词元的四维 嵌入。
-- <font color=red> forward 方法缺点： 是通过[head(x) for head in self.heads] 依次处理的，效率低</font>。
+- <font color=red> forward 方法缺点： 是通过[head(x) for head in self.heads] 依次处理的，效率低</font>。（实际项目中通常只做一次大的 Q、K、V 矩阵乘法，再用 `view` 和 `transpose` 切分成多个头并行计算，最后一般还会接一个线性层 `out_proj` 来融合各头的信息。）
   - 我们可以通过并行处理所有的注意力头来改进这个实现。一种方法是在使用矩阵乘 法的同时计算所有注意力头的输出。
 
 <br>
@@ -2496,8 +2496,10 @@ class MultiHeadAttention(nn.Module):
 
         self.d_out = d_out
         self.num_heads = num_heads
-        # 减少投影维度以匹配所需的输出维度
+        # 减少投影维度以匹配所需的输出维度， 计算注意力头的维度 
+        
         self.head_dim = d_out // num_heads
+        # 
         self.W_query = nn.Linear(d_in, d_out, bias=qkv_bias)
         self.W_key = nn.Linear(d_in, d_out, bias=qkv_bias)
         self.W_value = nn.Linear(d_in, d_out, bias=qkv_bias)
@@ -2548,6 +2550,10 @@ class MultiHeadAttention(nn.Module):
 尽管 MultiHeadAttention 类中的张量重塑（.view）和转置（.transpose）在数学上看起来 很复杂，但 MultiHeadAttention 类实现的概念仍与之前的 MultiHeadAttentionWrapper 类 相同。
 
 ![image-20261213085230897](../study-note/pic/0326.png)
+
+ PyTorch 中，通过使用.view 方法进行张量重塑以及使用.transpose 方法进行张量转置， 我们实现了对查询张量、键张量和值张量的分割。输入首先经过线性层进行变换（针对查询矩阵、 键矩阵和值矩阵），然后被重塑为多个头。 关键操作是将 d_out 维度分割为 num_heads 和 head_dim，其中 head_dim = d_out / num_heads。此分割通过.view 方法来实现：维度为(b, num_tokens, d_out)的张量被重塑后的维度为(b, num_tokens, num_heads, head_dim)。 然后转置张量，使 num_heads 维度置于 num_tokens 维度之前，从而形成一个(b, num_heads, num_tokens, head_dim)的形状。这种转置对于正确对齐不同头的查询矩阵、键矩阵和值矩阵， 以及有效地执行批处理矩阵乘法至关重要。
+
+
 
 
 
