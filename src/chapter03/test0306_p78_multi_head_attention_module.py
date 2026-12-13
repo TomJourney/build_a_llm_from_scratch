@@ -1,6 +1,7 @@
 import torch
 import torch.nn as nn
 
+# 把 MultiHeadAttentionWrapper 和 CausalAttention 合并为 多头注意力类
 # 高效的多头注意力类
 class MultiHeadAttention(nn.Module):
     def __init__(self, d_in, d_out, context_length, dropout, num_heads, qkv_bias=False):
@@ -11,10 +12,15 @@ class MultiHeadAttention(nn.Module):
         self.num_heads = num_heads
         # 减少投影维度以匹配所需的输出维度
         self.head_dim = d_out // num_heads
+
+        # 初始化查询，键，值权重矩阵
         self.W_query = nn.Linear(d_in, d_out, bias=qkv_bias)
         self.W_key = nn.Linear(d_in, d_out, bias=qkv_bias)
         self.W_value = nn.Linear(d_in, d_out, bias=qkv_bias)
+
+        # 输出投影线性层
         self.out_proj = nn.Linear(d_out, d_out)
+        # 参数dropout，指丢弃比例，如0.5，丢弃50%
         self.dropout = nn.Dropout(dropout) 
         self.register_buffer("mask",
                              torch.triu(torch.ones(context_length, context_length), diagonal=1)
