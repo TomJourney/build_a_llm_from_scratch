@@ -38,8 +38,9 @@ print("batch = ", batch_inputs)
 # 步骤2： 使用多头注意力包装类创建上下文向量
 print("\n\n=== 步骤2： 使用多头注意力包装类创建上下文向量")
 torch.manual_seed(123)
-context_length = batch_inputs.shape[1]  # 词元数量
+context_length = batch_inputs.shape[1]  # 词元数量=6
 d_in, d_out = 3, 2
+
 # 实例化多头注意力对象
 multi_head_attention = MultiHeadAttentionWrapper(d_in, d_out, context_length, 0.0, num_heads=2)
 # 使用多头注意力对象创建上下文向量

@@ -2320,7 +2320,7 @@ print("\n===context_vectors = ", context_vectors)
 - <font color=red>步骤4：计算因果注意力分数</font>对注意力分数张量执行掩码，得到因果注意力分数张量(shape=2,6,6)
 - <font color=red>步骤5-归一化： </font> 使用softmax计算注意力分数张量的注意力权重张量(shape=2,6,6)
 - <font color=red>步骤6-dropout：</font> 使用dropout随机隐藏或丢弃部分神经元，即丢弃注意力权重张量的部分元素，得到的shape=2,6,6；
-- <font color=red>步骤7-计算上下文向量：</font>  注意力权重张量与值张量相乘， 得到上下文向量（所有词元的上下文向量的张量，shape=2,6,2）；
+- <font color=red>步骤7-计算上下文向量：</font>  注意力权重张量与值张量相乘， 得到上下文向量矩阵（所有词元的上下文向量矩阵，shape=2,6,2）；
 
 <br>
 
@@ -2352,11 +2352,149 @@ print("\n===context_vectors = ", context_vectors)
 
 在代码中，可以通过实现一个简单的 MultiHeadAttentionWrapper 类来达到这一目标，MultiHeadAttentionWrapper 类堆叠了多个之前实现的 CausalAttention 模块实例。
 
-【多头注意力类】
+【多头注意力类-test0306_p75_multi_head_attention_wrapper_module.py】
 
+```python
+import torch
+import torch.nn as nn
+from src.chapter03.test0305_p72_simple_causal_attention_module import CausalAttention
 
+# 多头注意力类
+class MultiHeadAttentionWrapper(nn.Module):
+    # d_in： 输入中每个token的向量维度
+    # d_out： 每个头的输出维度
+    # context_length： 支持的最大序列长度(词元个数)，用于构造掩码
+    # dropout： 随机丢弃注意力权重的比例，防止过拟合
+    # num_heads： 注意力头的数量
+    # qkv_bias： 计算 Q、K、V 的线性层是否带偏置
+    def __init__(self, d_in, d_out, context_length, dropout, num_heads, qkv_bias=False):
+        super().__init__()
+
+        # 创建 num_heads 个 CausalAttention 实例。它们结构相同，但权重各自独立，
+        # 因此训练后可以关注不同的信息，比如有的头关注相邻词的搭配，有的头关注较远的指代关系
+        # 这里用 nn.ModuleList 而不是普通列表，是为了让 PyTorch 能识别这些子模块的参数，否则优化器拿不到它们，.to(device) 也不会移动它们。
+        self.heads = nn.ModuleList([
+            CausalAttention(d_in, d_out, context_length, dropout, qkv_bias)
+            for _ in range(num_heads)
+        ])
+
+    # 前向传播： 每个头处理同一个 x，然后沿最后一个维度（特征维度）拼接。
+    def forward(self, x):
+        return torch.cat([head(x) for head in self.heads], dim=-1)
+
+    # forward说明：
+    # 形状变化
+    # 假设 x 的形状是(2, 6, 3)，即 2 个样本、每个样本 6 个 token、每个 token 3 维，并设 d_out = 2、num_heads = 2：
+    # x: (2, 6, 3)
+    # head 1 输出: (2, 6, 2)
+    # head 2 输出: (2, 6, 2)
+    # 拼接后: (2, 6, 4)
+    # 最后一维 = d_out × num_heads = 4
+```
 
 如果采用这个具有两个注意力头（num_heads=2）以及 CausalAttention 输出维度为 d_out=2 的 MultiHeadAttentionWrapper 类，那么我们就会得到一个四维的上下文向量 （d_out*num_heads=4），如图 3-25 所示
 
 ![image-20261211072820594](../study-note/pic/0325.png)
+
+【测试用例-test0306_p75_multi_head_attention_wrapper_module_main.py】
+
+```python
+import torch
+
+from src.chapter03.test0306_p75_multi_head_attention_wrapper_module import MultiHeadAttentionWrapper
+
+## 标题： 实现一个简化的自注意力python类
+# 6个词元的嵌入向量表示
+inputs = torch.tensor(
+    [
+        [0.43, 0.15, 0.89],  # x_1
+        [0.55, 0.87, 0.66],
+        [0.57, 0.85, 0.64],
+        [0.22, 0.58, 0.33],
+        [0.77, 0.25, 0.10],
+        [0.05, 0.80, 0.55]  # x_6
+    ]
+)
+
+# 步骤1：模拟批量输入
+print("\n\n=== 步骤1：模拟批量输入")
+batch_inputs = torch.stack((inputs, inputs), dim=0)
+print("\nbatch.shape = ", batch_inputs.shape)
+print("batch = ", batch_inputs)
+# batch.shape =  torch.Size([2, 6, 3])
+# batch =  tensor([[[0.4300, 0.1500, 0.8900],
+#          [0.5500, 0.8700, 0.6600],
+#          [0.5700, 0.8500, 0.6400],
+#          [0.2200, 0.5800, 0.3300],
+#          [0.7700, 0.2500, 0.1000],
+#          [0.0500, 0.8000, 0.5500]],
+#
+#         [[0.4300, 0.1500, 0.8900],
+#          [0.5500, 0.8700, 0.6600],
+#          [0.5700, 0.8500, 0.6400],
+#          [0.2200, 0.5800, 0.3300],
+#          [0.7700, 0.2500, 0.1000],
+#          [0.0500, 0.8000, 0.5500]]])
+
+# 步骤2： 使用多头注意力包装类创建上下文向量
+print("\n\n=== 步骤2： 使用多头注意力包装类创建上下文向量")
+torch.manual_seed(123)
+context_length = batch_inputs.shape[1]  # 词元数量=6
+d_in, d_out = 3, 2
+
+# 实例化多头注意力对象
+multi_head_attention = MultiHeadAttentionWrapper(d_in, d_out, context_length, 0.0, num_heads=2)
+# 使用多头注意力对象创建上下文向量
+context_vectors = multi_head_attention(batch_inputs)
+print("\n===context_vectors.shape = ", context_vectors.shape)
+# context_vectors.shape =  torch.Size([2, 6, 4])
+print("\n===context_vectors = ", context_vectors)
+# ===context_vectors =  tensor([[[-0.5337, -0.1051,  0.5085,  0.3508],
+#          [-0.5323, -0.1080,  0.5084,  0.3508],
+#          [-0.5323, -0.1079,  0.5084,  0.3506],
+#          [-0.5297, -0.1076,  0.5074,  0.3471],
+#          [-0.5311, -0.1066,  0.5076,  0.3446],
+#          [-0.5299, -0.1081,  0.5077,  0.3493]],
+#
+#         [[-0.5337, -0.1051,  0.5085,  0.3508],
+#          [-0.5323, -0.1080,  0.5084,  0.3508],
+#          [-0.5323, -0.1079,  0.5084,  0.3506],
+#          [-0.5297, -0.1076,  0.5074,  0.3471],
+#          [-0.5311, -0.1066,  0.5076,  0.3446],
+#          [-0.5299, -0.1081,  0.5077,  0.3493]]], grad_fn=<CatBackward0>)
+```
+
+【结果说明】
+
+- 结果中的 context_vecs 张量的第一维是 2，因为我们有两个输入文本（输入文本是重复的，所 以这些上下文向量完全相同）。第二维表示每个输入中的 6 个词元。第三维表示每个词元的四维 嵌入。
+- <font color=red> forward 方法缺点： 是通过[head(x) for head in self.heads] 依次处理的，效率低</font>。
+  - 我们可以通过并行处理所有的注意力头来改进这个实现。一种方法是在使用矩阵乘 法的同时计算所有注意力头的输出。
+
+<br>
+
+---
+
+### 【3.6.2】通过权重划分实现多头注意力 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
