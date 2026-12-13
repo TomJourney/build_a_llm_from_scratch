@@ -1993,7 +1993,7 @@ print("\n=== 掩码后的归一化注意力权重矩阵 mask_simple_norm = ", ma
 
 ![image-20261210071712061](../study-note/pic/0321.png)
 
-【<font color=red>注意】比对图3-21与3-20，图3-21把掩码注意力权重从4步缩短为3步</font>，即 注意力分数 -> 掩码(基于负无穷大) -> 归一化(softmax) -> 掩码注意力权重。 
+【<font color=red>注意】比对图3-21与3-20，图3-21把掩码注意力权重从4步缩短为3步</font>，即 注意力分数 -> 掩码(基于负无穷大) -> 归一化(softmax) -> 掩码注意力权重（结果）。 
 
 【步骤5】基于注意力分数矩阵创建掩码矩阵(对角线右上方的元素设置为负无穷大)
 
@@ -2051,18 +2051,20 @@ print("=== attention_scores_weights = ", attention_scores_weights)
 
 步骤1-步骤6，参见 【test0305_p67_causal_attention_create_mask_matrix.py】
 
+<br>
+
 ### 【3.5.2】利用 dropout 掩码额外的注意力权重
 
 <font color=red>dropout定义</font>：一种防止过拟合的正则化方法； **训练时随机把一部分神经元的输出置为 0**，每次前向传播丢掉的位置都不一样。
 
-- dropout 是深度学习中的一种技术，通过在训练过程中随机忽略一些隐藏层单元来有效地“丢 弃”它们。这种方法有助于减少模型对特定隐藏层单元的依赖，从而避免过拟合。需要强调的是， dropout 仅在训练期间使用，训练结束后会被取消。
+- dropout 是深度学习中的一种技术，通过在训练过程中随机忽略一些隐藏层单元（神经元的输出）来有效地“丢 弃”它们。这种方法有助于减少模型对特定隐藏层单元的依赖，从而避免过拟合。需要强调的是， dropout 仅在训练期间使用，训练结束后会被取消。
 
 在 Transformer 架构中，一些包括 GPT 在内的模型<font color=red>通常会在两个特定时间点使用注意力机制 中的 dropout</font>：
 
-- 一是计算注意力权重之后
-- 二是将这些权重应用于值向量之后
+- 一是计算注意力权重之后；（也就是注意力分数归一化后）；
+- 二是将这些权重应用于值向量之后；（也就是计算上下文向量之后）； 
 
-如图 3-22 所示， 我们将在计算注意力权重之后应用 dropout 掩码，因为这是实践中更常见的做法。
+如图 3-22 所示， <font color=red>我们将在计算注意力权重之后应用 dropout 掩码</font>，因为这是实践中更常见的做法。
 
 ![image-20261210071523000](../study-note/pic/0322.png)
 
@@ -2088,17 +2090,36 @@ print("\n dropout(example) = ", dropout(example))
 #### 【3.5.2.1】对注意力权重矩阵进行 dropout 操作
 
 ```python
+# 步骤7： 基于pytorch的dropout实现应用于一个由1组成的6*6张量
 print("\n\n=== 步骤7： 基于pytorch的dropout实现应用于一个由1组成的6*6张量")
 torch.manual_seed(123)
 # 选择使用50%的dropout率
 dropout = torch.nn.Dropout(0.5)
+# 创建一个全1的矩阵
+example = torch.ones(6, 6)
+print("\n dropout(example) = ", dropout(example))
+# dropout(example) = tensor([[2., 2., 0., 2., 2., 0.],
+#                            [0., 0., 0., 2., 0., 2.],
+#                            [2., 2., 2., 2., 0., 2.],
+#                            [0., 2., 2., 0., 0., 2.],
+#                            [0., 2., 0., 2., 0., 2.],
+#                            [0., 2., 2., 2., 2., 0.]])
 
 # 步骤8： 对注意力权重矩阵进行dropout操作
 print("\n\n=== 步骤8： 对注意力权重矩阵进行dropout操作")
 attention_scores_weights = torch.softmax(masked / keys.shape[-1] ** 0.5, dim=-1)
 torch.manual_seed(123)
-print("\ndropout(attention_scores_weights) = ", dropout(attention_scores_weights))
-# dropout(attention_scores_weights) =  tensor([[2.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
+print("\n========== dropout之前： attention_scores_weights = ", attention_scores_weights)
+# ========== dropout之后： attention_scores_weights =  tensor([[1.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
+#         [0.5517, 0.4483, 0.0000, 0.0000, 0.0000, 0.0000],
+#         [0.3800, 0.3097, 0.3103, 0.0000, 0.0000, 0.0000],
+#         [0.2758, 0.2460, 0.2462, 0.2319, 0.0000, 0.0000],
+#         [0.2175, 0.1983, 0.1984, 0.1888, 0.1971, 0.0000],
+#         [0.1935, 0.1663, 0.1666, 0.1542, 0.1666, 0.1529]],
+#        grad_fn=<SoftmaxBackward0>)
+
+print("\n========== dropout之后： dropout(attention_scores_weights) = ", dropout(attention_scores_weights))
+# ========== dropout之后： dropout(attention_scores_weights) = tensor([[2.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
 #         [0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
 #         [0.7599, 0.6194, 0.6206, 0.0000, 0.0000, 0.0000],
 #         [0.0000, 0.4921, 0.4925, 0.0000, 0.0000, 0.0000],
@@ -2163,7 +2184,7 @@ class CausalAttention(torch.nn.Module):
         print("keys.shape = ", keys.shape, ", queries.shape = ", queries.shape, ", values.shape = ", values.shape)
         # keys.shape =  torch.Size([2, 6, 2]) , queries.shape =  torch.Size([2, 6, 2]) , values.shape =  torch.Size([2, 6, 2])
 
-        # 将维度1与维度2转置， 将批维度保持在第一个位置（0）
+        # 将维度1与维度2转置， 将批维度（维度0）保持在第一个位置（0）
         attention_scores = queries @ keys.transpose(1, 2)
         print("keys.transpose(1, 2).shape = ", keys.transpose(1, 2).shape, ", attention_scores.shape = ", attention_scores.shape)
         # keys.transpose(1, 2).shape =  torch.Size([2, 2, 6]) , attention_scores.shape =  torch.Size([2, 6, 6])
@@ -2291,6 +2312,16 @@ print("\n===context_vectors = ", context_vectors)
 
 ![image-20261211071249967](../study-note/pic/0323.png)
 
+#### 因果注意力计算步骤小结（非常重要）：
+
+- <font color=red>步骤1-输入：</font> 把 批次  batch 送入因果注意力； batch.shape = (2, 6, 3)
+- <font color=red>步骤2-计算查询,键,值张量：</font> 批次 batch（3维张量） 分别与 查询权重矩阵(shape=3,2)，键权重矩阵(shape=3,2)，键权重矩阵(shape=3,2)相乘，分别得到 查询张量（shape=2,6,2），键张量（shape=2,6,2），值张量（shape=2,6,2）；
+- <font color=red>步骤3：计算注意力分数</font> 查询张量与键张量（维度1与维度2转置, shape=2,2,6）相乘， 得到注意力分数张量(shape=2,6,6)；
+- <font color=red>步骤4：计算因果注意力分数</font>对注意力分数张量执行掩码，得到因果注意力分数张量(shape=2,6,6)
+- <font color=red>步骤5-归一化： </font> 使用softmax计算注意力分数张量的注意力权重张量(shape=2,6,6)
+- <font color=red>步骤6-dropout：</font> 使用dropout随机隐藏或丢弃部分神经元，即丢弃注意力权重张量的部分元素，得到的shape=2,6,6；
+- <font color=red>步骤7-计算上下文向量：</font>  注意力权重张量与值张量相乘， 得到上下文向量（所有词元的上下文向量的张量，shape=2,6,2）；
+
 <br>
 
 ---
@@ -2307,7 +2338,7 @@ print("\n===context_vectors = ", context_vectors)
 
 ### 【3.6.1】叠加多个单头注意力层
 
-在实际操作中，实现多头注意力需要构建多个自注意力机制的实例（参见图 3-18），每个实 例都有其独立的权重，然后将这些输出进行合成。虽然这种方法的计算量可能会非常大，但它对 诸如基于 Transformer 的大语言模型之类的模型的复杂模式识别是非常重要的。 
+<font color=red>在实际操作中，实现多头注意力需要构建多个自注意力机制的实例（参见图 3-18），每个实 例都有其独立的权重，然后将这些输出进行合成</font>。虽然这种方法的计算量可能会非常大，但它对 诸如基于 Transformer 的大语言模型之类的模型的复杂模式识别是非常重要的。 
 
 - 图 3-24 展示了多头注意力模块的结构，它是由图 3-18 所示的多个单头注意力模块依次叠加 在一起组成的。
 
@@ -2315,7 +2346,9 @@ print("\n===context_vectors = ", context_vectors)
 
 #### 【3.6.1.1】多头注意力代码实现
 
-多头注意力的主要思想是多次（并行）运行注意力机制，每次使用学到的 不同的线性投影——这些投影是通过将输入数据（比如注意力机制中的查询向量、键向量和值向 量）乘以权重矩阵得到的（投影是线性变换的结果）。
+<font color=red>多头注意力的主要思想</font>：多次（并行）运行注意力机制，每次使用学到的 不同的线性投影。
+
+- 这些投影是通过将输入数据（比如注意力机制中的查询向量、键向量和值向 量）乘以权重矩阵得到的（投影是线性变换的结果）。
 
 在代码中，可以通过实现一个简单的 MultiHeadAttentionWrapper 类来达到这一目标，MultiHeadAttentionWrapper 类堆叠了多个之前实现的 CausalAttention 模块实例。
 

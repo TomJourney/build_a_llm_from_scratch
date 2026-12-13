@@ -133,19 +133,28 @@ dropout = torch.nn.Dropout(0.5)
 # 创建一个全1的矩阵
 example = torch.ones(6, 6)
 print("\n dropout(example) = ", dropout(example))
-# dropout(example) =  tensor([[2., 2., 0., 2., 2., 0.],
-#         [0., 0., 0., 2., 0., 2.],
-#         [2., 2., 2., 2., 0., 2.],
-#         [0., 2., 2., 0., 0., 2.],
-#         [0., 2., 0., 2., 0., 2.],
-#         [0., 2., 2., 2., 2., 0.]])
+# dropout(example) = tensor([[2., 2., 0., 2., 2., 0.],
+#                            [0., 0., 0., 2., 0., 2.],
+#                            [2., 2., 2., 2., 0., 2.],
+#                            [0., 2., 2., 0., 0., 2.],
+#                            [0., 2., 0., 2., 0., 2.],
+#                            [0., 2., 2., 2., 2., 0.]])
 
 # 步骤8： 对注意力权重矩阵进行dropout操作
 print("\n\n=== 步骤8： 对注意力权重矩阵进行dropout操作")
 attention_scores_weights = torch.softmax(masked / keys.shape[-1] ** 0.5, dim=-1)
 torch.manual_seed(123)
-print("\ndropout(attention_scores_weights) = ", dropout(attention_scores_weights))
-# dropout(attention_scores_weights) =  tensor([[2.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
+print("\n========== dropout之前： attention_scores_weights = ", attention_scores_weights)
+# ========== dropout之后： attention_scores_weights =  tensor([[1.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
+#         [0.5517, 0.4483, 0.0000, 0.0000, 0.0000, 0.0000],
+#         [0.3800, 0.3097, 0.3103, 0.0000, 0.0000, 0.0000],
+#         [0.2758, 0.2460, 0.2462, 0.2319, 0.0000, 0.0000],
+#         [0.2175, 0.1983, 0.1984, 0.1888, 0.1971, 0.0000],
+#         [0.1935, 0.1663, 0.1666, 0.1542, 0.1666, 0.1529]],
+#        grad_fn=<SoftmaxBackward0>)
+
+print("\n========== dropout之后： dropout(attention_scores_weights) = ", dropout(attention_scores_weights))
+# ========== dropout之后： dropout(attention_scores_weights) = tensor([[2.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
 #         [0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
 #         [0.7599, 0.6194, 0.6206, 0.0000, 0.0000, 0.0000],
 #         [0.0000, 0.4921, 0.4925, 0.0000, 0.0000, 0.0000],
