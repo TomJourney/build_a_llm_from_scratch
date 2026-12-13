@@ -5,6 +5,8 @@ import torch.nn as nn
 # 高效的多头注意力类
 class MultiHeadAttention(nn.Module):
     def __init__(self, d_in, d_out, context_length, dropout, num_heads, qkv_bias=False):
+        # before assert: d_out =  2  num_heads =  2
+        print("before assert: d_out = ", d_out, " num_heads = ", num_heads)
         super().__init__()
         assert ((d_out % num_heads == 0), "d_out must be divisible by num_heads")
 
@@ -15,16 +17,16 @@ class MultiHeadAttention(nn.Module):
         # //：Python 的整数除法/向下取整除法
         self.head_dim = d_out // num_heads
         print("self.d_out = ", self.d_out, " self.num_heads = ", self.num_heads, " self.head_dim = ", self.head_dim)
+        # self.d_out =  2  self.num_heads =  2  self.head_dim =  1
 
-        # 初始化查询，键，值权重矩阵(shape=3,2)
+        # 初始化查询，键，值权重线性变换层
+        # 定义一个线性变换层，通常用于注意力机制中把输入特征投影成 Query（查询向量）， Key(键向量)， Value(值向量)
         self.W_query = nn.Linear(d_in, d_out, bias=qkv_bias)
         self.W_key = nn.Linear(d_in, d_out, bias=qkv_bias)
         self.W_value = nn.Linear(d_in, d_out, bias=qkv_bias)
-        print("self.W_query.shape = ", self.W_query.shape, " self.W_key.shape = ", self.W_key.shape, " self.W_value.shape = ", self.W_value.shape)
 
         # 使用一个线性层来组合头的输出
         self.out_proj = nn.Linear(d_out, d_out)
-        print("self.out_proj.shape = ", self.out_proj.shape)
         # 参数dropout，指丢弃比例，如0.5，丢弃50%
         self.dropout = nn.Dropout(dropout)
 
@@ -41,13 +43,16 @@ class MultiHeadAttention(nn.Module):
     def forward(self, batch_input):
         # 张量形状： (size_batch, num_tokens, d_in)
         # size_batch:批次个数(一次处理的样本个数), num_tokens:每个样本的token数, d_in:每个token的嵌入维度
+        # batch_inputs.shape =  torch.Size([2, 6, 3])
         size_batch, num_tokens, d_in = batch_input.shape
         print("batch_input.shape = ", batch_input.shape)
+
         # 计算键，查询，值向量矩阵
         keys = self.W_key(batch_input)
         queries = self.W_query(batch_input)
         values = self.W_value(batch_input)
         print("view操作前： keys.shape = ", keys.shape, " queries.shape = ", queries.shape, " values.shape = ", values.shape)
+        # view操作前： keys.shape =  torch.Size([2, 6, 2])  queries.shape =  torch.Size([2, 6, 2])  values.shape =  torch.Size([2, 6, 2])
 
         # 通过添加一个 num_heads 维度来隐式分割矩阵
         # 然后展开最后一个维度(d_out 展开为2个维度 num_heads, head_dim)：
@@ -61,6 +66,9 @@ class MultiHeadAttention(nn.Module):
         values = values.view(size_batch, num_tokens, self.num_heads, self.head_dim)
         queries = queries.view(size_batch, num_tokens, self.num_heads, self.head_dim)
         print("view操作后： keys.shape = ", keys.shape, " queries.shape = ", queries.shape, " values.shape = ", values.shape)
+        # view操作后： keys.shape = torch.Size([2, 6, 2, 1])
+        # queries.shape = torch.Size([2, 6, 2, 1])
+        # values.shape = torch.Size([2, 6, 2, 1])
 
         # 转置： 从形状 (size_batch, num_tokens, num_heads, head_dim) -> (size_batch, num_heads, num_tokens, head_dim)
         keys = keys.transpose(1, 2)
@@ -68,10 +76,14 @@ class MultiHeadAttention(nn.Module):
         values = values.transpose(1, 2)
         print("transpose(1, 2)转置后： keys.shape = ", keys.shape, " queries.shape = ", queries.shape, " values.shape = ",
               values.shape)
-
+        # transpose(1, 2)
+        # 转置后： keys.shape = torch.Size([2, 2, 6, 1])
+        # queries.shape = torch.Size([2, 2, 6, 1])
+        # values.shape = torch.Size([2, 2, 6, 1])
+        #
         # 计算每个头的点积(注意力分数)
         attention_score = queries @ keys.transpose(2, 3)
-        print("attention_score = ", attention_score)
+        print("attention_score.shape = ", attention_score.shape) # torch.Size([2, 2, 6, 6])
 
         # 被截断为词元数量的掩码
         #  把之前的 0/1 矩阵转成布尔值，1 变 True（要遮住），0 变 False（保留）。
@@ -79,19 +91,94 @@ class MultiHeadAttention(nn.Module):
         #   比如 context_length 是1024，但这次只输入了3个词，就只取3×3。
         mask_bool = self.mask.bool()[:num_tokens, :num_tokens]
         print("mask_bool = ", mask_bool)
+        # mask_bool = tensor([[False, True, True, True, True, True],
+        #                     [False, False, True, True, True, True],
+        #                     [False, False, False, True, True, True],
+        #                     [False, False, False, False, True, True],
+        #                     [False, False, False, False, False, True],
+        #                     [False, False, False, False, False, False]])
         # 使用掩码来填充注意力分数
         attention_score.masked_fill_(mask_bool, -torch.inf)
-        print("掩码后的attention_score = ", attention_score)
+        print("掩码后的attention_score = ", attention_score) # attention_score.shape=(2,2,6,6)
+        # 掩码后的attention_score = tensor([[[[0.2029, -inf, -inf, -inf, -inf, -inf],
+        #                                     [0.1734, 0.2631, -inf, -inf, -inf, -inf],
+        #                                     [0.1730, 0.2625, 0.2601, -inf, -inf, -inf],
+        #                                     [0.0777, 0.1179, 0.1168, 0.0648, -inf, -inf],
+        #                                     [0.1178, 0.1787, 0.1770, 0.0983, 0.0973, -inf],
+        #                                     [0.0885, 0.1343, 0.1330, 0.0738, 0.0731, 0.0908]],
+        #                                     ..........共6个
         # 对注意力分数做归一化并做丢失dropout处理
         attention_score_weights = torch.softmax(attention_score / keys.shape[-1] ** 0.5, dim=-1)
         print("掩码后的注意力分数权重-attention_score_weights = ", attention_score_weights)
+        # 掩码后的注意力分数权重 - attention_score_weights = tensor([[[[1.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
+        #                                                              [0.4776, 0.5224, 0.0000, 0.0000, 0.0000, 0.0000],
+        #                                                              [0.3140, 0.3434, 0.3426, 0.0000, 0.0000, 0.0000],
+        #                                                              [0.2458, 0.2559, 0.2556, 0.2427, 0.0000, 0.0000],
+        #                                                              [0.1967, 0.2090, 0.2087, 0.1929, 0.1927, 0.0000],
+        #                                                              [0.1649, 0.1726, 0.1724, 0.1625, 0.1624, 0.1653]],
+        #                                                               ..........共6个
 
         attention_score_weights = self.dropout(attention_score_weights)
-        print("掩码后的注意力分数权重dropout后： attention_score_weights = ", attention_score_weights)
+        print("掩码后的注意力分数权重执行dropout后： attention_score_weights = ", attention_score_weights)
+        # 掩码后的注意力分数权重dropout后： attention_score_weights = tensor(
+        #     [[[[1.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000],
+        #        [0.4776, 0.5224, 0.0000, 0.0000, 0.0000, 0.0000],
+        #        [0.3140, 0.3434, 0.3426, 0.0000, 0.0000, 0.0000],
+        #        [0.2458, 0.2559, 0.2556, 0.2427, 0.0000, 0.0000],
+        #        [0.1967, 0.2090, 0.2087, 0.1929, 0.1927, 0.0000],
+        #        [0.1649, 0.1726, 0.1724, 0.1625, 0.1624, 0.1653]],
+        #        ..........共6个
 
         # 张量形状: (b, num_tokens, n_heads, head_dim)
         context_vector = (attention_score_weights @ values).transpose(1, 2)
         print("contiguous().view()之前： context_vector = ", context_vector)
+        # contiguous().view()
+        # 之前： context_vector = tensor(
+        #     [
+        #         [
+        #             [
+        #                 [-0.4519],
+        #                 [0.2216]
+        #             ],
+        #
+        #             [[-0.5889],
+        #              [0.0122]],
+        #
+        #             [[-0.6313],
+        #              [-0.0576]],
+        #
+        #             [[-0.5685],
+        #              [-0.0832]],
+        #
+        #             [[-0.5541],
+        #              [-0.0964]],
+        #
+        #             [[-0.5311],
+        #              [-0.1077]]
+        #         ],
+        #
+        #         [
+        #             [[-0.4519],
+        #              [0.2216]],
+        #
+        #             [[-0.5889],
+        #              [0.0122]],
+        #
+        #             [[-0.6313],
+        #              [-0.0576]],
+        #
+        #             [[-0.5685],
+        #              [-0.0832]],
+        #
+        #             [[-0.5541],
+        #              [-0.0964]],
+        #
+        #             [[-0.5311],
+        #              [-0.1077]]
+        #         ]
+        #     ], grad_fn= < TransposeBackward0 >
+        # )
+        # shape = (2, 6, 2, 1)
 
         # 组合头： 其中 self.d_out = self.num_heads * self.head_dim
         context_vector = context_vector.contiguous().view(size_batch, num_tokens, self.d_out)

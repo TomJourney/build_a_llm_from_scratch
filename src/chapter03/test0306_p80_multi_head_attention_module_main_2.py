@@ -16,15 +16,16 @@ inputs = torch.tensor(
     ]
 )
 
+# inputs.shape =  torch.Size([6, 3])
 print("inputs.shape = ", inputs.shape)
 
 # 步骤1：模拟批量输入
 print("\n\n=== 步骤1：模拟批量输入")
 batch_inputs = torch.stack((inputs, inputs), dim=0)
-print("\nbatch.shape = ", batch_inputs.shape)
-print("\nbatch = ", batch_inputs)
-# batch.shape =  torch.Size([2, 6, 3])
-# batch =  tensor([[[0.4300, 0.1500, 0.8900],
+print("\nbatch_inputs.shape = ", batch_inputs.shape)
+print("\nbatch_inputs = ", batch_inputs)
+# batch_inputs.shape =  torch.Size([2, 6, 3])
+# batch_inputs =  tensor([[[0.4300, 0.1500, 0.8900],
 #          [0.5500, 0.8700, 0.6600],
 #          [0.5700, 0.8500, 0.6400],
 #          [0.2200, 0.5800, 0.3300],
@@ -47,8 +48,8 @@ d_out = 2
 multi_head_attention = MultiHeadAttention(d_in, d_out, context_length, 0.0, num_heads=2)
 # 使用多头注意力计算上下文向量
 context_vector = multi_head_attention(batch_inputs)
-print("\nontext_vector.shape = ", context_vector.shape) # (2, 6, 2)
-print("\ncontext_vector = ", context_vector) #
+print("\n context_vector.shape = ", context_vector.shape) # (2, 6, 2)
+print("\n context_vector = ", context_vector) #
 # context_vector =  tensor([[[0.3190, 0.4858],
 #          [0.2943, 0.3897],
 #          [0.2856, 0.3593],
