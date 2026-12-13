@@ -23,7 +23,11 @@ class MultiHeadAttentionWrapper(nn.Module):
 
     # 前向传播： 每个头处理同一个 x，然后沿最后一个维度（特征维度）拼接。
     def forward(self, x):
-        return torch.cat([head(x) for head in self.heads], dim=-1)
+        # return torch.cat([head(x) for head in self.heads], dim=-1)
+        results = [head(x) for head in self.heads]
+        for index, result in enumerate(results):
+            print(f"head[{index}] = {result}")
+        return torch.cat(results, dim=-1)
 
     # forward说明：
     # 形状变化

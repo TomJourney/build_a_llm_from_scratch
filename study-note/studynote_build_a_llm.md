@@ -2470,6 +2470,10 @@ print("\n===context_vectors = ", context_vectors)
 - <font color=red> forward 方法缺点： 是通过[head(x) for head in self.heads] 依次处理的，效率低</font>。（实际项目中通常只做一次大的 Q、K、V 矩阵乘法，再用 `view` 和 `transpose` 切分成多个头并行计算，最后一般还会接一个线性层 `out_proj` 来融合各头的信息。）
   - 我们可以通过并行处理所有的注意力头来改进这个实现。一种方法是在使用矩阵乘 法的同时计算所有注意力头的输出。
 
+【拼接结果演示：2个(2,6,2)上下文张量合并为1个 (2,6,4)上下文张量 】
+
+![图diy-121401](../study-note/pic/diy-121401.jpg) ![图diy-121402](../study-note/pic/diy-121402.jpg)
+
 <br>
 
 ---
