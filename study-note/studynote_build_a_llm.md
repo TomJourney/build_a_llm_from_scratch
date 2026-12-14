@@ -2482,6 +2482,10 @@ print("\n===context_vectors = ", context_vectors)
 
 ![image-20261214211713786](../study-note/pic/diy-121404.jpg)
 
+#### 【上下文向量矩阵张量.shape=>(2,6,2,1)】
+
+![image-20261214212716542](../study-note/pic/diy-121405.jpg)
+
 <br>
 
 ---
