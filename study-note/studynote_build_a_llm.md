@@ -2768,6 +2768,66 @@ class MultiHeadAttention(nn.Module):
 
  PyTorch 中，通过使用.view 方法进行张量重塑以及使用.transpose 方法进行张量转置， 我们实现了对查询张量、键张量和值张量的分割。输入首先经过线性层进行变换（针对查询矩阵、 键矩阵和值矩阵），然后被重塑为多个头。 关键操作是将 d_out 维度分割为 num_heads 和 head_dim，其中 head_dim = d_out / num_heads。此分割通过.view 方法来实现：维度为(b, num_tokens, d_out)的张量被重塑后的维度为(b, num_tokens, num_heads, head_dim)。 然后转置张量，使 num_heads 维度置于 num_tokens 维度之前，从而形成一个(b, num_heads, num_tokens, head_dim)的形状。这种转置对于正确对齐不同头的查询矩阵、键矩阵和值矩阵， 以及有效地执行批处理矩阵乘法至关重要。
 
+#### 【多头注意力类计算步骤总结】
+
+- 步骤1：初始化：
+  - 查询，键，值权重线性变换层, shape=(d_in,d_out)=(3,2)
+  - 一个线性层(投影)来组合头的输出， shape=(d_out, d_out)=(3,3)
+- 步骤2：送入批量样本 batch_inputs, shape=(2,6,3);  
+  - size_batch:批次个数(一次处理的样本个数); =2
+  - num_tokens:每个样本的token数; =6
+  - d_in:每个token的嵌入维度;  =3
+- <font color=red>步骤3-计算键，查询，值向量矩阵：</font> 通过线性变换层(W_key,W_query,W_value) 计算批量样本batch_inputs的键，查询，值向量矩阵；
+  - keys.shape =  torch.Size([2, 6, 2])  ; queries.shape =  torch.Size([2, 6, 2])  ; values.shape =  torch.Size([2, 6, 2])
+- <font color=red>步骤4-对键，查询，值向量矩阵展开维度（3维变4维）：</font> 通过添加一个 num_heads 维度来隐式分割矩阵, 然后展开最后一个维度(d_out 展开为2个维度 num_heads, head_dim); 
+  - 即 (size_batch, num_tokens, d_out) -> (size_batch, num_tokens, num_heads, head_dim) ，  keys|queries|values.shape=(2, 6, 2) -> (2, 6, 2, 1) 
+- <font color=red>步骤5-对4维的键，查询，值向量矩阵转置：</font> 对其第1维与第2维<font color=red>转置</font>；得到   keys|queries|values.shape=(2, 2, 6, 1)
+  - 实际是把 num_heads维度向上提，有第2维提升到第1维（注意：维度从0开始计数）；
+
+```python
+# 转置： 从形状 (size_batch, num_tokens, num_heads, head_dim) -> (size_batch, num_heads, num_tokens, head_dim)
+keys = keys.transpose(1, 2)
+queries = queries.transpose(1, 2)
+values = values.transpose(1, 2)
+```
+
+- <font color=red>步骤6-计算注意力分数</font>：使用张量乘法, 计算每个头的点积(注意力分数)；
+
+```python
+attention_score = queries @ keys.transpose(2, 3) # (2,2,6,1) @ (2,2,1,6) => (2,2,6,6)
+```
+
+- <font color=red>步骤7-使用掩码填充注意力分数：</font> 注意力分数矩阵对角线右上方设置为 $-inf$；
+
+- <font color=red>步骤8-归一化：</font> 对注意力分数执行softmax归一化，得到注意力权重矩阵; shape=(2,2,6,6)
+- <font color=red>步骤9-dropout随机丢弃：</font> dropout随机丢弃注意力权重; shape=(2,2,6,6)
+- <font color=red>步骤10-计算上下文向量并转置：</font> 注意力权重矩阵 乘以 值向量矩阵，对乘积结果的第1维与第2维进行<font color=red>转置（步骤5的转置的逆操作，即num_heads从维度1又回到维度2）</font>；
+
+```python
+context_vector = (attention_score_weights @ values).transpose(1, 2)
+# (2,2,6,6) @ (2,2,6,1) => (2,2,6,1)
+# (2,2,6,1).transpose(1,2) => (2,6,2,1) ; 即 context_vector.shape => (2,6,2,1)
+```
+
+- <font color=red>步骤11-对上下文向量矩阵执行contiguous()与view()操作合并维度：</font> context_vector维度从(2,6,2,1)，合并后的维度=(2,6,2)，即第3维的多头上下文元素合并到第2维（也可以理解为合并多头为一头），即总共3个维度；
+
+```python
+context_vector = context_vector.contiguous().view(size_batch, num_tokens, self.d_out)
+# 把 `context_vector` 变成连续内存，再重新塑形为 `[batch 大小, token 数量, 输出维度]` 这个三维张量 (2,6,2)
+# .contiguous(): PyTorch 的张量可能逻辑上是某个形状，但内存不是一整块连续的（比如经过转置、切片后）。
+#       `contiguous()` 会返回一份内存排布连续的张量；后面 `view` 要求张量内存连续，否则报错。
+#   .view(): 是重塑（reshape）操作，不拷贝数据（前提是连续），只是改张量的形状视图：
+```
+
+<font color=red>步骤12-对上下文向量矩阵执行线性投影</font>：对合并维度后的上下文向量矩阵执行线性投影变换；
+
+```python
+context_vector = self.out_proj(context_vector) 
+return context_vector
+# out_proj为(2,2)线性变换层
+# 即context_vector形状为 (2,6,2) -> (2,6,2)
+```
+
 <br>
 
 #### 【注意力分数矩阵.shape=>(2,2,6,6)】
