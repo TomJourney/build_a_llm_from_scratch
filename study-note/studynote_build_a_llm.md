@@ -2466,7 +2466,7 @@ print("\n===context_vectors = ", context_vectors)
 
 【结果说明】
 
-- 结果中的 context_vecs 张量的第一维是 2，因为我们有两个输入文本（输入文本是重复的，所 以这些上下文向量完全相同）。第二维表示每个输入中的 6 个词元。第三维表示每个词元的四维 嵌入。
+- 结果中的 context_vecs 张量的第0维是 2，因为我们有两个输入文本（输入文本是重复的，所 以这些上下文向量完全相同）。第1维表示每个输入中的 6 个词元。第2维表示每个词元的4维 嵌入。（维度从0开始计数）
 - <font color=red> forward 方法缺点： 是通过[head(x) for head in self.heads] 依次处理的，效率低</font>。（实际项目中通常只做一次大的 Q、K、V 矩阵乘法，再用 `view` 和 `transpose` 切分成多个头并行计算，最后一般还会接一个线性层 `out_proj` 来融合各头的信息。）
   - 我们可以通过并行处理所有的注意力头来改进这个实现。一种方法是在使用矩阵乘 法的同时计算所有注意力头的输出。
 
@@ -2482,9 +2482,9 @@ print("\n===context_vectors = ", context_vectors)
 
 与其维护两个单独的类 MultiHeadAttentionWrapper 和 CausalAttention，<font color=red>不如将这 两个概念合并成一个 MultiHeadAttention 类</font>。
 
-- 此外，除了将 MultiHeadAttentionWrapper 与 CausalAttention 代码合并，我们还会进行一些其他调整，以更高效地实现多头注意力。
+在 MultiHeadAttentionWrapper 中，多头机制通过创建 CausalAttention 对象的列表 （self.heads）来实现，每个对象代表一个独立的注意力头。
 
-在 MultiHeadAttentionWrapper 中，多头机制通过创建 CausalAttention 对象的列表 （self.heads）来实现，每个对象代表一个独立的注意力头。CausalAttention 类单独执行注意力机制，每个头的结果会被拼接。<font color=red>相比之下，下面的 MultiHeadAttention 类会将多头功能 整合到一个类内</font>。它通过重新调整投影后的查询张量、键张量和值张量的形状，将输入分为多个 头，然后在计算注意力后合并这些头的结果。
+- CausalAttention 类单独执行注意力机制，每个头的结果会被拼接。<font color=red>相比之下，下面的 MultiHeadAttention 类会将多头功能 整合到一个类内</font>。它通过重新调整投影后的查询张量、键张量和值张量的形状，将输入分为多个 头，然后在计算注意力后合并这些头的结果。
 
 #### 【高效的多头注意力类-test0306_p78_multi_head_attention_module】
 
@@ -2766,23 +2766,39 @@ class MultiHeadAttention(nn.Module):
 
 ![image-20261213085230897](../study-note/pic/0326.png)
 
- PyTorch 中，通过使用.view 方法进行张量重塑以及使用.transpose 方法进行张量转置， 我们实现了对查询张量、键张量和值张量的分割。输入首先经过线性层进行变换（针对查询矩阵、 键矩阵和值矩阵），然后被重塑为多个头。 关键操作是将 d_out 维度分割为 num_heads 和 head_dim，其中 head_dim = d_out / num_heads。此分割通过.view 方法来实现：维度为(b, num_tokens, d_out)的张量被重塑后的维度为(b, num_tokens, num_heads, head_dim)。 然后转置张量，使 num_heads 维度置于 num_tokens 维度之前，从而形成一个(b, num_heads, num_tokens, head_dim)的形状。这种转置对于正确对齐不同头的查询矩阵、键矩阵和值矩阵， 以及有效地执行批处理矩阵乘法至关重要。
+ PyTorch 中，通过使用.view 方法进行张量重塑以及使用.transpose 方法进行张量转置， 我们实现了对查询张量、键张量和值张量的分割。
+
+- 输入首先经过线性层进行变换（针对查询矩阵、 键矩阵和值矩阵），然后被重塑为多个头。 
+- 关键操作是将 d_out 维度分割为 num_heads 和 head_dim，其中 head_dim = d_out / num_heads。
+  - 此分割通过.view 方法来实现：维度为(b, num_tokens, d_out)的张量被重塑后的维度为(b, num_tokens, num_heads, head_dim)。 
+  - 然后转置张量，使 num_heads 维度置于 num_tokens 维度之前，从而形成一个(b, num_heads, num_tokens, head_dim)的形状。这种转置对于正确对齐不同头的查询矩阵、键矩阵和值矩阵， 以及有效地执行批处理矩阵乘法至关重要。
 
 #### 【多头注意力类计算步骤总结】
 
 - 步骤1：初始化：
-  - 查询，键，值权重线性变换层, shape=(d_in,d_out)=(3,2)
-  - 一个线性层(投影)来组合头的输出， shape=(d_out, d_out)=(3,3)
+  - 查询，键，值权重线性变换层($W_{query},W_{key},W_{value}$), shape=(d_in,d_out)=(3,2)
+  - 一个线性层(投影-proj_out)来组合头的输出， shape=(d_out, d_out)=(3,3)
 - 步骤2：送入批量样本 batch_inputs, shape=(2,6,3);  
   - size_batch:批次个数(一次处理的样本个数); =2
   - num_tokens:每个样本的token数; =6
   - d_in:每个token的嵌入维度;  =3
-- <font color=red>步骤3-计算键，查询，值向量矩阵：</font> 通过线性变换层(W_key,W_query,W_value) 计算批量样本batch_inputs的键，查询，值向量矩阵；
+- <font color=red>步骤3-计算键，查询，值向量矩阵：</font> 通过线性变换层($W_{query},W_{key},W_{value}$)计算批量样本batch_inputs的键，查询，值向量矩阵=>(keys, queries,values)；
+
   - keys.shape =  torch.Size([2, 6, 2])  ; queries.shape =  torch.Size([2, 6, 2])  ; values.shape =  torch.Size([2, 6, 2])
-- <font color=red>步骤4-对键，查询，值向量矩阵展开维度（3维变4维）：</font> 通过添加一个 num_heads 维度来隐式分割矩阵, 然后展开最后一个维度(d_out 展开为2个维度 num_heads, head_dim); 
+- <font color=red>步骤4-执行view()操作对键，查询，值向量矩阵展开维度（3维变4维）：</font> 通过添加一个 num_heads 维度来隐式分割矩阵, 然后展开最后一个维度(d_out 展开为2个维度 num_heads, head_dim); 
+
   - 即 (size_batch, num_tokens, d_out) -> (size_batch, num_tokens, num_heads, head_dim) ，  keys|queries|values.shape=(2, 6, 2) -> (2, 6, 2, 1) 
+
+  ```python
+  # 通过添加一个 num_heads 维度来隐式分割矩阵，然后展开最后一个维度(d_out 展开为2个维度 num_heads, head_dim)
+  keys = keys.view(size_batch, num_tokens, self.num_heads, self.head_dim)
+  values = values.view(size_batch, num_tokens, self.num_heads, self.head_dim)
+  queries = queries.view(size_batch, num_tokens, self.num_heads, self.head_dim)
+  ```
 - <font color=red>步骤5-对4维的键，查询，值向量矩阵转置：</font> 对其第1维与第2维<font color=red>转置</font>；得到   keys|queries|values.shape=(2, 2, 6, 1)
-  - 实际是把 num_heads维度向上提，有第2维提升到第1维（注意：维度从0开始计数）；
+
+  - <font color=red>作用</font>：实际是把 num_heads维度向上提，由第2维提升到第1维（注意：维度从0开始计数）；
+  - <font color=red>转置后，使 num_heads 维度置于 num_tokens 维度之前</font>，从而形成一个(b, num_heads, num_tokens, head_dim)的形状。这种转置对于正确对齐不同头的查询矩阵、键矩阵和值矩阵， 以及有效地执行批处理矩阵乘法至关重要； 
 
 ```python
 # 转置： 从形状 (size_batch, num_tokens, num_heads, head_dim) -> (size_batch, num_heads, num_tokens, head_dim)
@@ -2801,7 +2817,7 @@ attention_score = queries @ keys.transpose(2, 3) # (2,2,6,1) @ (2,2,1,6) => (2,2
 
 - <font color=red>步骤8-归一化：</font> 对注意力分数执行softmax归一化，得到注意力权重矩阵; shape=(2,2,6,6)
 - <font color=red>步骤9-dropout随机丢弃：</font> dropout随机丢弃注意力权重; shape=(2,2,6,6)
-- <font color=red>步骤10-计算上下文向量并转置：</font> 注意力权重矩阵 乘以 值向量矩阵，对乘积结果的第1维与第2维进行<font color=red>转置（步骤5的转置的逆操作，即num_heads从维度1又回到维度2）</font>；
+- <font color=red>步骤10-计算上下文向量并转置：</font> 注意力权重矩阵 乘以 值向量矩阵，对乘积结果的第1维与第2维进行<font color=red>转置（步骤5的转置的逆操作，即num_heads从维度1又回到维度2，即回到步骤4的张量形状或维度状态）</font>；
 
 ```python
 context_vector = (attention_score_weights @ values).transpose(1, 2)
@@ -2819,7 +2835,7 @@ context_vector = context_vector.contiguous().view(size_batch, num_tokens, self.d
 #   .view(): 是重塑（reshape）操作，不拷贝数据（前提是连续），只是改张量的形状视图：
 ```
 
-<font color=red>步骤12-对上下文向量矩阵执行线性投影</font>：对合并维度后的上下文向量矩阵执行线性投影变换；
+- <font color=red>步骤12-对上下文向量矩阵执行线性投影</font>：对合并维度后的上下文向量矩阵执行线性投影变换；
 
 ```python
 context_vector = self.out_proj(context_vector) 
@@ -2829,6 +2845,10 @@ return context_vector
 ```
 
 <br>
+
+#### 【queries,keys,values执行(1,2)转置前后的形状比对：(2,6,2,1)=>(2,2,6,1)】
+
+![image-20261215070120809](../study-note/pic/diy-121501.jpg) ![image-20261215070534505](../study-note/pic/diy-121502.jpg)
 
 #### 【注意力分数矩阵.shape=>(2,2,6,6)】
 
@@ -2934,27 +2954,45 @@ print("a.shape = ", a.shape)
 # 在原始张量与转置后的张量之间执行批处理矩阵乘法， 其中我们转置了最后两个维度， 即 num_tokens 和 head_dim
 print("\n=== 在原始张量与转置后的张量之间执行批处理矩阵乘法")
 print("\na.transpose(2, 3) = ", a.transpose(2, 3)) # shape=(1,2,4,3)
-# a.transpose(2, 3) =  tensor([[[[0.2745, 0.8993, 0.7179],
-#           [0.6584, 0.0390, 0.7058],
-#           [0.2775, 0.9268, 0.9156],
-#           [0.8573, 0.7388, 0.4340]],
-#
-#          [[0.0772, 0.4066, 0.4606],
-#           [0.3565, 0.2318, 0.5159],
-#           [0.1479, 0.4545, 0.4220],
-#           [0.5331, 0.9737, 0.5786]]]])
+# a.transpose(2, 3) =  tensor(
+# [
+#   [
+#     [
+#       [0.2745, 0.8993, 0.7179],
+#       [0.6584, 0.0390, 0.7058],
+#       [0.2775, 0.9268, 0.9156],
+#       [0.8573, 0.7388, 0.4340]
+#     ],
+#     [
+#       [0.0772, 0.4066, 0.4606],
+#       [0.3565, 0.2318, 0.5159],
+#       [0.1479, 0.4545, 0.4220],
+#       [0.5331, 0.9737, 0.5786]
+#      ]
+#    ]
+#  ]
+#)
 
 # (1,2,3,4) * (1,2,4,3) => (1,2,3,3)
 result = a @ a.transpose(2, 3)
 # result.shape =  torch.Size([1, 2, 3, 3])
 print("\n result.shape = ", result.shape, "乘法结果:\n result = ", result)
-# result =  tensor([[[[1.3208, 1.1631, 1.2879],
-#           [1.1631, 2.2150, 1.8424],
-#           [1.2879, 1.8424, 2.0402]],
-#
-#          [[0.4391, 0.7003, 0.5903],
-#           [0.7003, 1.3737, 1.0620],
-#           [0.5903, 1.0620, 0.9912]]]])
+# result =  tensor(
+# [
+#   [
+#     [
+#       [1.3208, 1.1631, 1.2879],
+#       [1.1631, 2.2150, 1.8424],
+#       [1.2879, 1.8424, 2.0402]
+#     ],
+#     [
+#      [0.4391, 0.7003, 0.5903],
+#      [0.7003, 1.3737, 1.0620],
+#      [0.5903, 1.0620, 0.9912]
+#     ]
+#   ]
+# ]
+#)
 
 # 单独计算每个头的矩阵乘法
 print("\n\n=== 单独计算每个头的矩阵乘法（最终结果与批处理矩阵乘法结果完全相同）")
@@ -2976,11 +3014,19 @@ second_result = second_head @ second_head.T
 print("\nsecond_result = ", second_result)
 ```
 
+<br>
 
+## 【3.7】小结
 
+我们已经实现了将在实现和训练大语言模型时使用的 MultiHeadAttention 类。需要注 意的是，尽管代码功能齐全，但为了保持输出的可读性，我们使用了相对较小的嵌入维度和注意 力头数量。 
 
+- <font color=red>相比之下，最小的 GPT-2 模型（参数量为 1.17 亿）有 12 个注意力头，上下文向量嵌入维度 为 768</font>，而最大的 GPT-2 模型（参数量为 15 亿）有 25 个注意力头，上下文向量嵌入维度为 1600。 请注意，在 GPT 模型中，词元输入和上下文嵌入的嵌入维度是相同的（d_in = d_out）。
 
+<br>
 
+---
+
+# 【4】从头实现GPT模型进行文本生成
 
 
 

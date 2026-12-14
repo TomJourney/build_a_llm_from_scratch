@@ -71,6 +71,7 @@ class MultiHeadAttention(nn.Module):
         # queries.shape = torch.Size([2, 6, 2, 1])
         # values.shape = torch.Size([2, 6, 2, 1])
 
+        print("========== keys.transpose(1, 2) 转置前： keys = ", keys)
         # 转置： 从形状 (size_batch, num_tokens, num_heads, head_dim) -> (size_batch, num_heads, num_tokens, head_dim)
         keys = keys.transpose(1, 2)
         queries = queries.transpose(1, 2)
@@ -81,6 +82,7 @@ class MultiHeadAttention(nn.Module):
         # 转置后： keys.shape = torch.Size([2, 2, 6, 1])
         # 转置后：queries.shape = torch.Size([2, 2, 6, 1])
         # 转置后： values.shape = torch.Size([2, 2, 6, 1])
+        print("========== keys.transpose(1, 2) 转置后： keys = ", keys)
 
         # 使用张量乘法, 计算每个头的点积(注意力分数)
         attention_score = queries @ keys.transpose(2, 3) # (2,2,6,1) @ (2,2,1,6) => (2,2,6,6)
