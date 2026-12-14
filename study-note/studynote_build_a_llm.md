@@ -2470,9 +2470,17 @@ print("\n===context_vectors = ", context_vectors)
 - <font color=red> forward 方法缺点： 是通过[head(x) for head in self.heads] 依次处理的，效率低</font>。（实际项目中通常只做一次大的 Q、K、V 矩阵乘法，再用 `view` 和 `transpose` 切分成多个头并行计算，最后一般还会接一个线性层 `out_proj` 来融合各头的信息。）
   - 我们可以通过并行处理所有的注意力头来改进这个实现。一种方法是在使用矩阵乘 法的同时计算所有注意力头的输出。
 
-【拼接结果演示：2个(2,6,2)上下文张量合并为1个 (2,6,4)上下文张量 】
+#### 【拼接结果演示：2个(2,6,2)上下文张量合并为1个 (2,6,4)上下文张量 】
 
 ![图diy-121401](../study-note/pic/diy-121401.jpg) ![图diy-121402](../study-note/pic/diy-121402.jpg)
+
+#### 【注意力分数矩阵.shape=>(2,2,6,6)】
+
+![image-20261214211813404](/Users/rong/build_a_llm_from_scratch/study-note/pic/diy-121403.jpg)
+
+#### 【注意力权重矩阵.shape=>(2,2,6,6)】
+
+![image-20261214211713786](../study-note/pic/diy-121404.jpg)
 
 <br>
 
@@ -2484,7 +2492,7 @@ print("\n===context_vectors = ", context_vectors)
 
 - 此外，除了将 MultiHeadAttentionWrapper 与 CausalAttention 代码合并，我们还会进行一些其他调整，以更高效地实现多头注意力。
 
-在 MultiHeadAttentionWrapper 中，多头机制通过创建 CausalAttention 对象的列表 （self.heads）来实现，每个对象代表一个独立的注意力头。CausalAttention 类单独执行注 意力机制，每个头的结果会被拼接。<font color=red>相比之下，下面的 MultiHeadAttention 类会将多头功能 整合到一个类内</font>。它通过重新调整投影后的查询张量、键张量和值张量的形状，将输入分为多个 头，然后在计算注意力后合并这些头的结果。
+在 MultiHeadAttentionWrapper 中，多头机制通过创建 CausalAttention 对象的列表 （self.heads）来实现，每个对象代表一个独立的注意力头。CausalAttention 类单独执行注意力机制，每个头的结果会被拼接。<font color=red>相比之下，下面的 MultiHeadAttention 类会将多头功能 整合到一个类内</font>。它通过重新调整投影后的查询张量、键张量和值张量的形状，将输入分为多个 头，然后在计算注意力后合并这些头的结果。
 
 #### 【高效的多头注意力类-test0306_p78_multi_head_attention_module】
 
@@ -2503,12 +2511,14 @@ class MultiHeadAttention(nn.Module):
         # 减少投影维度以匹配所需的输出维度， 计算注意力头的维度 
         
         self.head_dim = d_out // num_heads
-        # 
+        # 初始化查询权重，键权重，值权重线性层, shape=(d_in,d_out)=(3,2)
         self.W_query = nn.Linear(d_in, d_out, bias=qkv_bias)
         self.W_key = nn.Linear(d_in, d_out, bias=qkv_bias)
         self.W_value = nn.Linear(d_in, d_out, bias=qkv_bias)
+        # 初始化投影线性层
         self.out_proj = nn.Linear(d_out, d_out)
         self.dropout = nn.Dropout(dropout) 
+        # 初始化掩码矩阵(上三角设为1，但不包含对接线元素，其余为0)
         self.register_buffer("mask",
                              torch.triu(torch.ones(context_length, context_length), diagonal=1)
                              )
