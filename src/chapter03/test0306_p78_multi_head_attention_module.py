@@ -225,11 +225,47 @@ class MultiHeadAttention(nn.Module):
         #     ], grad_fn= < TransposeBackward0 >
         # )
 
+        # context_vector.contiguous().view(size_batch, num_tokens, self.d_out) :
+        #   把 `context_vector` 变成连续内存，再重新塑形为 `[batch 大小, token 数量, 输出维度]` 这个三维张量 (2,6,2)。
+        #   .contiguous(): PyTorch 的张量可能逻辑上是某个形状，但内存不是一整块连续的（比如经过转置、切片后）。
+        #       `contiguous()` 会返回一份内存排布连续的张量；后面 `view` 要求张量内存连续，否则报错。
+        #   .view(): 是重塑（reshape）操作，不拷贝数据（前提是连续），只是改张量的形状视图：
+
         # 组合头： 其中 self.d_out = self.num_heads * self.head_dim
+        # contiguous().view()之前： context_vector.shape => (2,6,2,1)
         context_vector = context_vector.contiguous().view(size_batch, num_tokens, self.d_out)
         print("contiguous().view()之后： context_vector = ", context_vector)
+        # contiguous().view()之后： context_vector.shape => (2,6,2)
+
+        # contiguous().view()之后： context_vector = tensor([[[-0.4519, 0.2216],
+        #                                 [-0.5889, 0.0122],
+        #                                 [-0.6313, -0.0576],
+        #                                 [-0.5685, -0.0832],
+        #                                 [-0.5541, -0.0964],
+        #                                 [-0.5311, -0.1077]],
+        #
+        #                                [[-0.4519, 0.2216],
+        #                                 [-0.5889, 0.0122],
+        #                                 [-0.6313, -0.0576],
+        #                                 [-0.5685, -0.0832],
+        #                                 [-0.5541, -0.0964],
+        #                                 [-0.5311, -0.1077]]], grad_fn= < ViewBackward0 >)
 
         # 添加一个可选的线性投影
         context_vector = self.out_proj(context_vector)
-        print("添加一个可选的线性投影后, context_vector = ", context_vector)
+        print("添加一个可选的线性投影后, context_vector = ", context_vector) # (2,6,2)
         return context_vector
+
+    # 添加一个可选的线性投影后, context_vector = tensor([[[0.3190, 0.4858],
+    #                                                     [0.2943, 0.3897],
+    #                                                     [0.2856, 0.3593],
+    #                                                     [0.2693, 0.3873],
+    #                                                     [0.2639, 0.3928],
+    #                                                     [0.2575, 0.4028]],
+    #
+    #                                                    [[0.3190, 0.4858],
+    #                                                     [0.2943, 0.3897],
+    #                                                     [0.2856, 0.3593],
+    #                                                     [0.2693, 0.3873],
+    #                                                     [0.2639, 0.3928],
+    #                                                     [0.2575, 0.4028]]], grad_fn= < UnsafeViewBackward0 >)
