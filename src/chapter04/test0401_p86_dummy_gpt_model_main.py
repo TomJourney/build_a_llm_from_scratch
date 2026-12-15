@@ -1,17 +1,17 @@
 import tiktoken
 import torch
 
-from src.chapter04.test0401_p86_gpt_model import DummyGPTModel
+from src.chapter04.test0401_p86_dummy_gpt_model import DummyGPTModel
 
-print("\n\n===使用python字典指定小型GPT-2模型的配置")
+print("\n===使用python字典指定小型GPT-2模型的配置")
 GPT_CONFIG_124M = {
-    "vocab_size": 50257,
-    "context_length": 1024,
-    "emb_dim": 768,
-    "n_heads": 12,
-    "n_layers": 12,
-    "drop_rate": 0.1,
-    "qkv_bias": False
+    "vocab_size": 50257,  # 词汇表大小
+    "context_length": 1024, # 上下文长度(模型通过位置嵌入能够处理的最大输入词元数量)
+    "emb_dim": 768, # 嵌入向量维度，可以把每个词元转为768维向量
+    "n_heads": 12, # 注意力头个数
+    "n_layers": 12, # 模型中的 Transformer块数量
+    "drop_rate": 0.1, # 丢弃率
+    "qkv_bias": False # 是否偏置项
 }
 
 print("\n=== 使用第2章介绍的tiktoken分词器对包含两个文本输入的批次进行分词处理， 以供GPT模型使用")
@@ -26,6 +26,7 @@ print("tokenizer.encode(txt2) = ", tokenizer.encode(txt2))
 # tokenizer.encode(txt1) =  [6109, 3626, 6100, 345]
 # tokenizer.encode(txt2) =  [6109, 1110, 6622, 257]
 
+# 构建批量输入 input_batch，包含多个输入样本
 input_batch.append(torch.tensor(tokenizer.encode(txt1)))
 input_batch.append(torch.tensor(tokenizer.encode(txt2)))
 input_batch = torch.stack(input_batch, dim=0)

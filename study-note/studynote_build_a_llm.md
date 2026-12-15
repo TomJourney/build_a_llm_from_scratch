@@ -3028,6 +3028,230 @@ print("\nsecond_result = ", second_result)
 
 # 【4】从头实现GPT模型进行文本生成
 
+现在，<font color=red>我们 将实现大语言模型的其他构建块，并将它们组装成一个类 GPT 模型</font>，然后在第 5 章中训练它来 生成类似人类语言的文本。 图 4-1 展示的大语言模型架构包含多个构建块。
+
+![image-20261216062352929](../study-note/pic/0401.png)
+
+## 【4.1】构建一个大语言模型架构 
+
+<font color=red>大语言模型定义</font>：比如 GPT（生成式预训练 Transformer），是旨在一次生成一个词（或词元） 的大型深度神经网络架构。
+
+![image-20261216062605486](../study-note/pic/0402.png)
+
+在深度学习和像 GPT 这样的大语言模型中，<font color=red>“参数”指的是模型的可训练权重</font>。这些权重本 质上是模型的内部变量，在训练过程中通过调整和优化来最小化特定的损失函数。这种优化使模 型能够从训练数据中学习。 
+
+- 例如，在一个由 2048 维×2048 维的权重矩阵（或张量）表示的神经网络层中，矩阵中的 每个元素都是一个参数。由于矩阵有 2048 行和 2048 列，因此该层的参数总数为 2048×2048， 即 4 194 304。
+
+可以通过以下 Python 字典指定小型 GPT-2 模型的配置，稍后我们将在代码示例中使用它。
+
+```python
+GPT_CONFIG_124M = {
+ "vocab_size": 50257, # 词汇表大小
+ "context_length": 1024, # 上下文长度
+ "emb_dim": 768, # 嵌入维度
+ "n_heads": 12, # 注意力头的数量
+ "n_layers": 12, # 层数
+ "drop_rate": 0.1, # dropout 率
+ "qkv_bias": False # 查询-键-值偏置
+}
+```
+
+参数说明： 
+
+- vocab_size：表示会被 BPE 分词器使用的由 50 257 个单词组成的词汇表（参见第 2 章）。
+- context_length： 指模型通过位置嵌入能够处理的最大输入词元数量（参见第 2 章）
+- emb_dim 表示嵌入维度大小，可以将每个词元转化为 768 维的向量。
+- n_heads 表示多头注意力机制中注意力头的数量（参见第 3 章）。
+- n_layers 表示模型中的 Transformer 块数量，接下来的讨论中将介绍。
+- drop_rate 表示 dropout 机制的强度（0.1 表示有 10%的隐藏单元被随机丢弃），以防止 过拟合（参见第 3 章）。
+- qkv_bias 指的是是否在多头注意力机制的线性层中添加一个偏置向量，用于查询、键和 值的计算。
+
+<font color=red>通过该配置，我们将实现一个 GPT 占位架构（DummyGPTModel，占位GPT模型，Dummy表示占位），如图 4-3 所示</font>。这将帮助 我们从全局上理解各个部分如何协同工作，以及构建完整的 GPT 模型架构还需要编写哪些其他 组件。
+
+![image-20261216063438377](../study-note/pic/0403.png)
+
+### 【4.1.1】 一个包含占位符的GPT模型架构类(Dummy-仿真)
+
+【占位GPT模型-test0401_p86_dummy_gpt_model.py】
+
+```python
+import torch
+import torch.nn as nn
+
+# 占位GPT模型
+class DummyGPTModel(nn.Module):
+    def __init__(self, cfg):
+        super().__init__()
+        # nn.Embedding() 是 PyTorch 里的嵌入层，作用是把整数编号变成向量。
+        # 它本质上是一张可以训练的查找表：给它一个编号，它返回表里对应的那一行。
+        self.tok_emb = nn.Embedding(cfg["vocab_size"], cfg["emb_dim"]) # 如 shape=(50257,768)
+        self.pos_emb = nn.Embedding(cfg["context_length"], cfg["emb_dim"]) # 如 shape=(1024,768)
+        self.drop_emb = nn.Dropout(cfg["drop_rate"]) # 随意隐藏率
+
+        # 这行代码的意思是：把 n_layers 个 Transformer 块按顺序串起来，存为 self.trf_blocks。
+        #  nn.Sequential 要求模块一个个传进去，不能直接传列表：
+        #  nn.Sequential(*[a, b, c])   # 等价于 nn.Sequential(a, b, c)
+        #  nn.Sequential：按顺序执行；
+        #    之后只需写一行：x = self.trf_blocks(x) ; 就等价于
+        #     for block in self.trf_blocks:
+        #       x = block(x)  # 上一层的输出是下一层的输入; 数据流向是：x → 块1 → 块2 → 块3 → 输出
+        # 使用占位符替换 DummyTransformerBlock
+        self.trf_blocks = nn.Sequential(
+            *[DummyTransformerBlock(cfg)
+              for _ in range(cfg["n_layers"])
+              ]
+        )
+        # 使用占位符替换 DummyLayerNorm-层归一化
+        self.final_norm = DummyLayerNorm(cfg["emb_dim"])
+        self.out_head = nn.Linear(
+            cfg["emb_dim"], cfg["vocab_size"], bias=False
+        )
+
+    # forward 方法描述了数据在模型中的处理流程：
+    #   它首先计算输入索引的词元和位置嵌入，
+    #   然后应用 dropout，
+    #   接着通过 Transformer 块处理数据，再应用归一化，
+    #   最后使用线性输出层生 成 logits。
+
+    ## 这是 GPT 模型的前向传播函数：输入一批词的编号，输出每个位置上"下一个词"的打分。
+    def forward(self, in_idx):
+        batch_size, seq_len = in_idx.shape # 读取句子数和句子长度
+        tok_embeds = self.tok_emb(in_idx) # 词编号 → 词向量（是什么词）
+        # 位置编号 0 到 seq_len-1 → 位置向量（在第几个位置）
+        pos_embeds = self.pos_emb(
+            torch.arange(seq_len, device=in_idx.device)
+        )
+        x = tok_embeds + pos_embeds
+        # Dropout：训练时随机置零一部分值，防止过拟合
+        x = self.drop_emb(x)
+        # 依次通过多个 Transformer 块
+        x = self.trf_blocks(x)
+        # 层归一化，让数值稳定
+        x = self.final_norm(x)
+        # 线性层，把向量映射到整个词表
+        logits = self.out_head(x)
+        return logits
+         # 补充：生成文本时，通常只取最后一个位置的打分来预测下一个词：
+         #   next_id = logits[:, -1, :].argmax(dim=-1, keepdim=True)   # [batch_size, 1]
+
+# 一个简单的占位符类，稍后将被真正的 TransformerBlock 替换
+class DummyTransformerBlock(nn.Module):
+    def __init__(self, cfg):
+        super().__init__()
+
+    def forward(self, x):
+        return x
+
+# 一个简单的占位符类，稍后将被真正的 层归一化 替换
+class DummyLayerNorm(nn.Module):
+    def __init__(self, normalized_shape, eps=1e-5):
+        super().__init__()
+
+    def forward(self, x):
+        return x
+```
+
+
+
+<font color=red>DummyGPTModel 类中的模型架构包括：</font>词元和位置嵌入、dropout、一系列 Transformer 块（DummyTransformerBlock）、最终层归一化（DummyLayerNorm）和线性输 出层（out_head）。配置信息通过一个 Python 字典（比如我们之前创建的 GPT_CONFIG_124M） 传入。
+
+<font color=red>forward 方法描述了数据在模型中的处理流程：</font> 它首先计算输入索引的词元和位置嵌入， 然后应用 dropout，接着通过 Transformer 块处理数据，再应用归一化，最后使用线性输出层生 成 logits。
+
+<br>
+
+### 【4.1.2】初始化新的GPT模型及分词器实现
+
+接下来，我们将准备输入数据并初始化一个新的 GPT 模型，以展示其使用方法。
+
+<font color=red>基于对分 词器的实现（参见第 2 章），现在我们将宏观地概述数据在 GPT 模型中的流入和流出过程</font>，如 图 4-4 所示。
+
+![image-20261216070417854](../study-note/pic/0404.png)
+
+#### 【测试用例-测试占位GPT模型-DummyGPTModel】
+
+【test0401_p86_dummy_gpt_model_main.py】
+
+```python
+import tiktoken
+import torch
+
+from src.chapter04.test0401_p86_dummy_gpt_model import DummyGPTModel
+
+print("\n===使用python字典指定小型GPT-2模型的配置")
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,  # 词汇表大小
+    "context_length": 1024, # 上下文长度(模型通过位置嵌入能够处理的最大输入词元数量)
+    "emb_dim": 768, # 嵌入向量维度，可以把每个词元转为768维向量
+    "n_heads": 12, # 注意力头个数
+    "n_layers": 12, # 模型中的 Transformer块数量
+    "drop_rate": 0.1, # 丢弃率
+    "qkv_bias": False # 是否偏置项
+}
+
+print("\n=== 使用第2章介绍的tiktoken分词器对包含两个文本输入的批次进行分词处理， 以供GPT模型使用")
+tokenizer = tiktoken.get_encoding("gpt2")
+input_batch = []
+txt1 = "Every effort moves you"
+txt2 = "Every day holds a"
+
+print("\n=== tiktoken分词器分词结果")
+print("tokenizer.encode(txt1) = ", tokenizer.encode(txt1))
+print("tokenizer.encode(txt2) = ", tokenizer.encode(txt2))
+# tokenizer.encode(txt1) =  [6109, 3626, 6100, 345]
+# tokenizer.encode(txt2) =  [6109, 1110, 6622, 257]
+
+# 构建批量输入 input_batch，包含多个输入样本
+input_batch.append(torch.tensor(tokenizer.encode(txt1)))
+input_batch.append(torch.tensor(tokenizer.encode(txt2)))
+input_batch = torch.stack(input_batch, dim=0)
+print("\ninput_batch = ", input_batch)
+# input_batch =  tensor([[6109, 3626, 6100,  345],
+#         [6109, 1110, 6622,  257]])
+
+# 接下来， 初始化一个参数为1.24亿的 DummyGPTModel 实例，并将分词后的批次数据传递给DummyGPTModel得到logits
+# (logits：模型输出的原始预测值，尚未经过softmax等归一化处理)
+print("\n\n=== 初始化一个参数为1.24亿的 DummyGPTModel 实例，并将分词后的批次数据传递给DummyGPTModel 得到logits")
+torch.manual_seed(123)
+dummy_gpt_model = DummyGPTModel(GPT_CONFIG_124M)
+logits = dummy_gpt_model(input_batch)
+print("\n=== logits.shape = ", logits.shape)
+print("\n=== logits = ", logits)
+# === logits.shape =  torch.Size([2, 4, 50257])
+# === logits =  tensor([[[-1.2034,  0.3201, -0.7130,  ..., -1.5548, -0.2390, -0.4667],
+#          [-0.1192,  0.4539, -0.4432,  ...,  0.2392,  1.3469,  1.2430],
+#          [ 0.5307,  1.6720, -0.4695,  ...,  1.1966,  0.0111,  0.5835],
+#          [ 0.0139,  1.6754, -0.3388,  ...,  1.1586, -0.0435, -1.0400]],
+#
+#         [[-1.0908,  0.1798, -0.9484,  ..., -1.6047,  0.2439, -0.4530],
+#          [-0.7860,  0.5581, -0.0610,  ...,  0.4835, -0.0077,  1.6621],
+#          [ 0.3567,  1.2698, -0.6398,  ..., -0.0162, -0.1296,  0.3717],
+#          [-0.2407, -0.7349, -0.5102,  ...,  2.0057, -0.3694,  0.1814]]],
+#        grad_fn=<UnsafeViewBackward0>)
+```
+
+【输出说明】
+
+- 输出张量包含两行，对应于两个文本样本。每个文本样本由 4 个词元组成。每个词元是一个 50 257 维的向量，与分词器的词汇表大小一致。
+- 嵌入的维度为 50 257，因为这些维度中的每一维代表词汇表中的一个唯一词元。在我们实现 后处理代码时，将把这些 50 257 维的向量转换回词元 ID，然后将它们解码为单词。
+
+接下来，实现 真正的层归一化类，以此来替换之前代码中的 DummyLayerNorm。
+
+<br>
+
+## 【4.2】使用层归一化进行归一化激活
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

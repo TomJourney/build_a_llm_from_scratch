@@ -167,7 +167,7 @@ GPT模型中，输入数据的处理流程包括分词，嵌入，并上送到GP
 import tiktoken
 import torch
 
-from src.chapter04.test0401_p86_gpt_model import DummyGPTModel
+from src.chapter04.test0401_p86_dummy_gpt_model import DummyGPTModel
 
 print("\n\n===使用python字典指定小型GPT-2模型的配置")
 GPT_CONFIG_124M = {
