@@ -2315,7 +2315,7 @@ print("\n===context_vectors = ", context_vectors)
 #### 因果注意力计算步骤小结（非常重要）：
 
 - <font color=red>步骤1-输入：</font> 把 批次  batch 送入因果注意力； batch.shape = (2, 6, 3)
-- <font color=red>步骤2-计算查询,键,值张量：</font> 批次 batch（3维张量） 分别与 查询权重矩阵(shape=3,2)，键权重矩阵(shape=3,2)，键权重矩阵(shape=3,2)相乘，分别得到 查询张量（shape=2,6,2），键张量（shape=2,6,2），值张量（shape=2,6,2）；
+- <font color=red>步骤2-计算查询,键,值张量：</font> 批次 batch（3维张量） 分别与 查询权重矩阵(shape=3,2)，键权重矩阵(shape=3,2)，值权重矩阵(shape=3,2)相乘，分别得到 查询张量（shape=2,6,2），键张量（shape=2,6,2），值张量（shape=2,6,2）；
 - <font color=red>步骤3：计算注意力分数</font> 查询张量与键张量（维度1与维度2转置, shape=2,2,6）相乘， 得到注意力分数张量(shape=2,6,6)；
 - <font color=red>步骤4：计算因果注意力分数</font>对注意力分数张量执行掩码，得到因果注意力分数张量(shape=2,6,6)
 - <font color=red>步骤5-归一化： </font> 使用softmax计算注意力分数张量的注意力权重张量(shape=2,6,6)
@@ -2468,7 +2468,7 @@ print("\n===context_vectors = ", context_vectors)
 
 - 结果中的 context_vecs 张量的第0维是 2，因为我们有两个输入文本（输入文本是重复的，所 以这些上下文向量完全相同）。第1维表示每个输入中的 6 个词元。第2维表示每个词元的4维 嵌入。（维度从0开始计数）
 - <font color=red> forward 方法缺点： 是通过[head(x) for head in self.heads] 依次处理的，效率低</font>。（实际项目中通常只做一次大的 Q、K、V 矩阵乘法，再用 `view` 和 `transpose` 切分成多个头并行计算，最后一般还会接一个线性层 `out_proj` 来融合各头的信息。）
-  - 我们可以通过并行处理所有的注意力头来改进这个实现。一种方法是在使用矩阵乘 法的同时计算所有注意力头的输出。
+  - <font color=red>我们可以通过并行处理所有的注意力头来改进这个实现</font>。一种方法是在使用矩阵乘 法的同时计算所有注意力头的输出。
 
 #### 【拼接结果演示：2个(2,6,2)上下文张量合并为1个 (2,6,4)上下文张量 】
 
@@ -2825,7 +2825,7 @@ context_vector = (attention_score_weights @ values).transpose(1, 2)
 # (2,2,6,1).transpose(1,2) => (2,6,2,1) ; 即 context_vector.shape => (2,6,2,1)
 ```
 
-- <font color=red>步骤11-对上下文向量矩阵执行contiguous()与view()操作合并维度：</font> context_vector维度从(2,6,2,1)，合并后的维度=(2,6,2)，即第3维的多头上下文元素合并到第2维（也可以理解为合并多头为一头），即总共3个维度；
+- <font color=red>步骤11-对上下文向量矩阵执行contiguous()与view()操作合并维度：</font> context_vector维度从(2,6,2,1)，合并后的维度=(2,6,2)，即第3维的多头上下文元素合并到第2维（也可以理解为合并多头为一头，维度从0开始计数），即总共3个维度；
 
 ```python
 context_vector = context_vector.contiguous().view(size_batch, num_tokens, self.d_out)
@@ -3070,7 +3070,7 @@ GPT_CONFIG_124M = {
 
 ![image-20261216063438377](../study-note/pic/0403.png)
 
-### 【4.1.1】 一个包含占位符的GPT模型架构类(Dummy-仿真)
+### 【4.1.1】 一个包含占位符的GPT模型架构类(Dummy-占位)
 
 【占位GPT模型-test0401_p86_dummy_gpt_model.py】
 
