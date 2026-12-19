@@ -6,7 +6,7 @@ from src.chapter04.test0401_p86_dummy_gpt_model import DummyGPTModel
 print("\n===使用python字典指定小型GPT-2模型的配置")
 GPT_CONFIG_124M = {
     "vocab_size": 50257,  # 词汇表大小
-    "context_length": 1024, # 上下文长度(模型通过位置嵌入能够处理的最大输入词元数量)
+    "context_length": 1024, # 上下文长度(模型通过位置嵌入能够处理的最大输入词元数量，或单个句子的词元数量)
     "emb_dim": 768, # 嵌入向量维度，可以把每个词元转为768维向量
     "n_heads": 12, # 注意力头个数
     "n_layers": 12, # 模型中的 Transformer块数量
