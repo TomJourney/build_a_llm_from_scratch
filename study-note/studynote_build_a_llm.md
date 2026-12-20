@@ -4047,6 +4047,13 @@ print("\nGPT模型处理结果, diy_gpt_model_result = ", diy_gpt_model_result)
 #          [-0.1565,  0.3926,  0.3288,  ...,  1.2630, -0.1858,  0.0388]]],
 #        grad_fn=<UnsafeViewBackward0>)
 
+```
+
+#### 【粗略估算模型架构及其规模】
+
+通过 numel()（“number of elements”的缩写）方法可以统计模型参数张量的总参数量：
+
+```python
 print("\n\n===统计DiyGPT模型参数张量的总参数量")
 total_params = sum(p.numel() for p in diy_gpt_model.parameters())
 print(f"总参数量={total_params:,}")
@@ -4060,9 +4067,9 @@ print(f"模型所需内存大小={total_size_mb:.2f} MB")
 # 模型所需内存大小=621.83 MB
 ```
 
-【代码说明】
+【代码解说】
 
-
+你可能会注意到一个差异。前面我们提到要初始化一个参数量为 1.24 亿的 GPT 模型，那为什么上面代码实际输出的参数量是 1.63 亿呢？
 
 
 
