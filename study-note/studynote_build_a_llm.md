@@ -3492,11 +3492,78 @@ gelu_tanh = nn.GELU(approximate='tanh')  # tanh 近似
 
 ### 【4.3.2】GELU激活函数的实现
 
+【GELU激活函数-test0403_p95_gelu_module.py】
+
+```python
+import torch
+import torch.nn as nn
+
+# GELU激活函数的实现
+class GELU(nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, x):
+        # tanh 近似的GELU激活函数
+        return 0.5 * x * (1 + torch.tanh(torch.sqrt(torch.tensor(2.0 / torch.pi)) * (x + 0.044715 * torch.pow(x, 3))))
+```
 
 
 
+#### 【4.3.2.1】比较GELU与ReLU函数的图像
 
+【test0403_p95_gelu_relu_compare.py】
 
+```python
+import matplotlib
+matplotlib.use('TkAgg')
+import matplotlib.pyplot as plt
+from src.chapter04.test0403_p95_gelu_module import GELU
+import torch.nn as nn
+import torch
+
+print("\n\n=== 比较GELU与ReLU函数的图像")
+gelu, relu = GELU(), nn.ReLU()
+
+# 在-3和3之间创建100个样本数据点
+x = torch.linspace(-3, 3, 100)
+# 执行 GELU， RELU激活函数
+y_gelu, y_relu = gelu(x), relu(x)
+
+# 画图
+plt.figure(figsize=(8, 3))
+for i, (y, label) in enumerate(zip([y_gelu, y_relu], ["GELU", "ReLU"]), 1):
+    plt.subplot(1, 2, i)
+    plt.plot(x, y)
+    plt.title(f"{label} activation function")
+    plt.xlabel("x")
+    plt.ylabel(f"{label}(x)")
+    plt.grid(True)
+plt.tight_layout()
+plt.show()
+```
+
+【比对结果】
+
+![image-20261220134710547](../study-note/pic/0408.png)
+
+![image-20261220134837942](../study-note/pic/0408_b.png)
+
+【图片说明】
+
+- <font color=red>GELU（左）：</font>  是一个平滑的非线性函数，它近似 ReLU，但在几乎所有负值 （除了在 x 约等于-0.75 的位置外）上都有非零梯度。
+- <font color=red>ReLU（右）：</font> 是一个分段线性函数，当输入为正数时直接输出输入 值，否则输出 0。
+
+【<font color=red>GELU与RELU比对说明</font>】
+
+- GELU 的平滑特性可以在训练过程中带来更好的优化效果，因为它允许模型参数进行更细微 的调整。相比之下，ReLU 在零点处有一个尖锐的拐角（参见图 4-8 的右图），有时会使得优化过 程更加困难，特别是在深度或复杂的网络结构中。
+- 此外，ReLU 对负输入的输出为 0，而 GELU 对负输入会输出一个小的非零值。这意味着在训练过程中，接收到负输入的神经元仍然可以参与 学习，只是贡献程度不如正输入大。
+
+<br>
+
+### 【4.3.3.】实现小型神经网络模块 FeedForward
+
+使用 GELU函数来实现小型神经网络模块 FeedForward， 该模块将在大语言模型的 Transformer 块中使用。
 
 
 

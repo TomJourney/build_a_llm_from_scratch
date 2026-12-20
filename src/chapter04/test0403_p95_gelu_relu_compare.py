@@ -10,7 +10,10 @@ gelu, relu = GELU(), nn.ReLU()
 
 # 在-3和3之间创建100个样本数据点
 x = torch.linspace(-3, 3, 100)
+# 执行 GELU， RELU激活函数
 y_gelu, y_relu = gelu(x), relu(x)
+
+# 画图
 plt.figure(figsize=(8, 3))
 for i, (y, label) in enumerate(zip([y_gelu, y_relu], ["GELU", "ReLU"]), 1):
     plt.subplot(1, 2, i)
