@@ -3689,7 +3689,7 @@ class ExampleDeepNeuralNetwork(nn.Module):
         for layer in self.layers:
             # 计算当前层的输出
             layer_output = layer(x)
-            # 检查是否可以使用快捷连接
+            # 检查是否可以使用快捷连接，是则执行残差相加
             if self.use_shortcut and x.shape == layer_output.shape:
                 x = x + layer_output
             else:
@@ -3774,11 +3774,131 @@ print_gradient(model_with_shortcut, sample_input)
 
 ## 【4.5】连接 Transformer块中的注意力层和线性层
 
+现在，我们将实现 Transformer 块，这是 GPT 和其他大语言模型架构的基本构建块。
 
+- Transformer块：结合了我们之前提及的多个概念，包括 多头注意力、层归一化、dropout、前馈层和 GELU 激活函数。
 
+图 4-13 展示了一个 Transformer 块，它结合了多个组件，包括掩码多头注意力模块（参见 第 3 章）和我们之前实现的 FeedForward 模块（参见 4.3 节）。当 Transformer 块处理输入序 列时，序列中的每个元素（如单词或子词）都被表示为一个固定大小的向量（此处为 768 维）。
 
+- Transformer 块内的操作，包括多头注意力和前馈层，旨在以保持这些向量维度的方式来转换 它们。
 
+<font color=red>Transformer 块的核心思想：</font> 自注意力机制在多头注意力块中用于识别和分析输入序列中 元素之间的关系。相比之下，前馈神经网络则在每个位置上对数据进行单独的修改。
 
+- <font color=red>这种多头注意力+前馈层的组合</font> 不 仅提供了对输入更细致的理解和处理，而且提升了模型处理复杂数据模式的整体能力，如图4-13所示。
+
+![image-20261220151613937](../study-note/pic/0413.png)
+
+### 【4.5.1】Transformer块组件实现（包含掩码多头注意力+前馈层）
+
+【注意力块-test0405_p103_transformer_block_module.py】
+
+```python
+import torch.nn as nn
+
+from src.chapter03.test0306_p78_multi_head_attention_module import MultiHeadAttention
+from src.chapter04.test0402_p90_layer_norm_module import LayerNorm
+from src.chapter04.test0403_p96_feed_forward_module import FeedForward
+
+# 定义Transformer块类
+class TransformerBlock(nn.Module):
+    def __init__(self, cfg):
+        super().__init__()
+        self.attention = MultiHeadAttention(
+            d_in=cfg["emb_dim"], # 词元嵌入维度
+            d_out=cfg["emb_dim"], # 词元嵌入维度
+            context_length=cfg["context_length"], # 单句子的词元数
+            num_heads=cfg["n_heads"], # 注意力头数
+            dropout=cfg["drop_rate"], # 随机丢弃率
+            qkv_bias=cfg["qkv_bias"] # 是否有偏置
+        )
+        self.feed_forward = FeedForward(cfg) # 前馈神经网络
+        self.layer_norm1 = LayerNorm(cfg["emb_dim"]) # 归一化层1
+        self.layer_norm2 = LayerNorm(cfg["emb_dim"]) # 归一化层2
+        self.drop_shortcut = nn.Dropout(cfg["drop_rate"]) # dropout丢弃层
+
+    def forward(self, batch_inputs):
+        # 在注意力块中添加快捷连接
+        shortcut = batch_inputs
+        # 1. 层归一化
+        batch_inputs = self.layer_norm1(batch_inputs)
+        # 2. 多头注意力机制
+        batch_inputs = self.attention(batch_inputs)
+        # 3. 丢弃部分权值，防止过拟合
+        batch_inputs = self.drop_shortcut(batch_inputs)
+        # 把原始输入添加回来
+        batch_inputs = batch_inputs + shortcut
+
+        # 在前馈层中添加快捷连接
+        shortcut = batch_inputs
+        # 1. 层归一化
+        batch_inputs = self.layer_norm2(batch_inputs)
+        # 2. 前馈神经网络
+        batch_inputs = self.feed_forward(batch_inputs)
+        # 3. 丢弃部分权值，防止过拟合
+        batch_inputs = self.drop_shortcut(batch_inputs)
+        # 把原始输入添加回来
+        batch_inputs = batch_inputs + shortcut
+        return batch_inputs
+```
+
+【代码说明】
+
+- 这段代码定义了一个 TransformerBlock 类，该类在 PyTorch 中实现了一个多头注意力机制 （MultiHeadAttention）和一个前馈神经网络（FeedForward）。 
+- 层归一化（LayerNorm）应用于这两个组件之前，而 dropout 应用于这两个组件之后，以便 对模型进行正则化并防止过拟合。
+- TransformerBlock 类还实现了前向传播，其中每个组件后面都跟着一个快捷连接，将块 的输入加到其输出上。这个关键特性有助于在训练过程中使梯度在网络中流动，并改善深度模型 的学习效果
+
+【测试用例-Transformer块组件】
+
+```python
+import torch
+from src.chapter04.test0405_p103_transformer_block_module import TransformerBlock
+
+# Transformer块测试案例
+
+print("\n\n===使用python字典指定小型GPT-2模型的配置")
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,
+    "context_length": 1024,
+    "emb_dim": 768,
+    "n_heads": 12,
+    "n_layers": 12,
+    "drop_rate": 0.1,
+    "qkv_bias": False
+}
+
+print("\n\n=== Transformer块测试案例")
+torch.manual_seed(123)
+x = torch.rand(2, 4, 768)
+print("\nx.shape = ", x.shape)
+# x.shape =  torch.Size([2, 4, 768])
+
+transformer_block = TransformerBlock(GPT_CONFIG_124M)
+transformer_block_output = transformer_block(x)
+print("\ntransformer_block_output.shape = ", transformer_block_output.shape)
+print("\ntransformer_block_output = ", transformer_block_output)
+# transformer_block_output.shape =  torch.Size([2, 4, 768])
+# transformer_block_output =  tensor([[[ 0.3628,  0.2068,  0.1378,  ...,  1.6130,  0.6834,  0.9405],
+#          [ 0.2828, -0.1074,  0.0276,  ...,  1.3251,  0.3856,  0.7150],
+#          [ 0.5910,  0.4426,  0.3541,  ...,  1.5575,  0.7260,  1.2165],
+#          [ 0.2230,  0.7529,  0.9257,  ...,  0.9274,  0.7475,  0.9625]],
+#
+#         [[ 0.3897,  0.8890,  0.6291,  ...,  0.4641,  0.3794,  0.1366],
+#          [ 0.0259,  0.4077, -0.0179,  ...,  0.7759,  0.5887,  0.7169],
+#          [ 0.8902,  0.2369,  0.1605,  ...,  0.9420,  0.8058,  0.5586],
+#          [ 0.4029,  0.4937,  0.4106,  ...,  1.7933,  1.3422,  0.6940]]],
+#        grad_fn=<AddBackward0>)
+```
+
+【代码说明】
+
+- 在整个 Transfromer 块架构中保持形状不变并非偶然，而是其设计的一个重要方面。这种设 计使其能有效应用于各种序列到序列的任务，其中每个输出向量直接对应一个输入向量，保持一 一对应的关系。
+- 然而，正如我们在第 3 章中所学到的，输出是一个包含整个输入序列信息的上下 文向量。这意味着，<font color=red>虽然序列的物理维度（长度和特征尺寸）在通过 Transformer 块时保持不变， 但每个输出向量的内容都要重新编码，以整合来自整个输入序列的上下文信息</font>。
+
+<br>
+
+在实现了 Transformer 块之后，我们现在具备了构建 GPT 架构所需的所有构建块。如图 4-14 所示，Transformer 块结合了层归一化、前馈神经网络、GELU 激活函数和快捷连接。
+
+![image-20261220152628645](../study-note/pic/0414.png)
 
 
 

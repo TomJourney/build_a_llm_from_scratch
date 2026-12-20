@@ -20,7 +20,7 @@ class ExampleDeepNeuralNetwork(nn.Module):
         for layer in self.layers:
             # 计算当前层的输出
             layer_output = layer(x)
-            # 检查是否可以使用快捷连接
+            # 检查是否可以使用快捷连接，是则执行残差相加
             if self.use_shortcut and x.shape == layer_output.shape:
                 x = x + layer_output
             else:
