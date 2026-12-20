@@ -3919,6 +3919,10 @@ print("\ntransformer_block_output = ", transformer_block_output)
 
 ![image-20261220154047564](../study-note/pic/0415.png)
 
+【<font color=red>GPT模型的目标</font>】
+
+- GPT模型的目标：将这些嵌入转换成文本，使最后一行代表模型应该生成的单词；
+
 ### 【4.6.2】GPT模型架构的实现
 
 #### 【GPT模型架构类-test0406_p107_gpt_model_module.py】
@@ -3987,7 +3991,7 @@ class DiyGPTModel(nn.Module):
   - 首先接收一批输入的词元索引；
   - 然后计算它们的嵌入表示；
   - 接着应用位置嵌入，将序列通过一系列 Transformer 块传递，并对最终输出进行归一化处理；
-  - 最后一步是计算 logits，这 些 logits代表了下一个词元的非归一化概率。我们将在 4.7节中把这些 logits转换为词元和文本输出。
+  - <font color=red>最后一步是计算 logits，这些 logits代表了下一个词元的非归一化概率（选择最后一行概率最大的索引对应的词元作为预测的下一个词元）</font>。我们将在 4.7节中把这些 logits转换为词元和文本输出。
 
 <br>
 
@@ -4113,6 +4117,152 @@ print(f"Number of trainable parameters", f"considering weight tying: {total_para
 GPT 模型将输出张量转化为生成文本的过程涉及多个步骤，如图 4-17 所示。<font color=red>这些步骤包括 解码输出张量、根据概率分布选择词元，以及将这些词元转换为人类可读的文本 </font>。
 
 ![image-20261220195423536](../study-note/pic/0417.png)
+
+【图片说明】
+
+- <font color=red>注意第3步：</font> 提取最后一个向量（最后一行），它对应于GPT模型应该生成的下一个词元； 
+- 图 4-17 中展示的下一词元生成过程说明了 GPT 模型如何在给定输入的情况下生成下一个词 元。
+- 在每一步中，模型输出一个矩阵，其中的向量表示有可能的下一个词元。
+- 将与下一个词元对 应的向量提取出来，并通过 softmax 函数转换为概率分布。
+- <font color=red>在包含这些概率分数的向量中，找到 最高值的索引，这个索引对应于词元 ID（这就是我们要预测的下一个词元）</font>。
+- <font color=red>然后将这个词元 ID 解码为文本，生成序列中的下一个 词元</font>。
+- 最后，将这个词元附加到之前的输入中，形成新的输入序列，供下一次迭代使用。
+- 小结：这个逐 步的过程使得模型能够按顺序生成文本，从最初的输入上下文中构建连贯的短语和句子。
+
+<font color=red>在实际操作中，我们会多次重复这一过程（参见图 4-16），直到生成预定数量的词元</font>。
+
+在代 码中，可以按照代码清单 4-8 所示的步骤实现文本生成过程。
+
+<br>
+
+### 【4.7.3】GPT模型生成文本代码实现
+
+#### 【GPT模型中用于生成文本的函数】
+
+【test0406_p112_gpt_model_generate_text_module.py】
+
+```python
+import torch
+
+# 生成文本（index_array是当前文本的索引数组，形状为(batch, n_tokens)）
+# gpt_model:已经训练好(或初始化好)的 GPT 模型
+# index_array:当前文本对应的词元 id 张量,形状为 (batch, n_tokens)
+# max_new_tokens:要生成多少个新词元
+# context_size:模型支持的最大上下文长度
+def generate_text_simple(gpt_model, index_array, max_new_tokens, context_size):
+    for _ in range(max_new_tokens):
+        # 模型一次只能处理有限长度的输入。如果当前文本比 context_size 长,就只保留最后 context_size 个词元。
+        # 第一个 `:`：所有行全部保留;
+        # 第二个 `-context_size:`：在列维度上取：从倒数第 `context_size` 列开始，一直到最后一列。
+        #   如果 `context_size = 5`，那就是取每一行的最后 5 列。
+        # 总结： 取出 `index_array` 每一行末尾的 `context_size` 个元素，赋值给 `sub_input_index_array`
+        sub_input_index_array = index_array[:, -context_size:] # shape=(batch, context_size)
+
+        # torch.no_grad() 表示不计算梯度,因为这里只是推理,不是训练,可以省内存、提速。
+        # 输出 logits 的形状是 (batch, context_size, vocab_size),即输入中每个位置对下一个词元的打分(覆盖整个词表)。
+        # logits表示词汇表里面各个 token对目标词元的注意力分数；后面通常再过 softmax 转为概率，用来选下一个 token。
+        with torch.no_grad():
+            logits = gpt_model(sub_input_index_array)
+
+        # 这行代码的作用是：取出序列中最后一个位置的输出，通常出现在语言模型（如 GPT、LLaMA等）生成下一个 token 的时候。
+        # 各部分含义 logits 的原始形状通常是(batch_size, seq_len, vocab_size)：
+        # 第 0 维:：保留所有 batch
+        # 第 1 维 - 1：只取序列的最后一个位置
+        # 第 2 维:：保留词表上的所有 logit
+        # 执行后形状变为(batch_size, vocab_size)。
+        logits = logits[:, -1, :]
+
+        # 执行softmax归一化： 使用softmax函数把logits转为概率分布
+        probability_distribution = torch.softmax(logits, dim=-1)
+
+        # 选概率最大的词元(贪心解码)： 确定最大概率的位置，该位置就是预测的下一个词元id
+        # 取概率最高的词元 id,keepdim=True 使形状保持为 (batch, 1),方便后面拼接。
+        index_next = torch.argmax(probability_distribution, dim=-1, keepdim=True)
+        # 把计算出的下一个词元的索引（词元id）追加到索引数组中，index_array会变为(batch, n_tokens+1)
+        index_array = torch.cat((index_array, index_next), dim=1)
+    return index_array
+
+```
+
+【代码解说】https://blog.csdn.net/PacosonSWJTU/article/details/172794027?spm=1011.2415.3001.5331
+
+图 4-18 进一步展示了如何通过 generate_text_simple 函数逐步生成一个词元 ID 并将其 附加到上下文中的过程。（每次迭代的词元 ID 生成过程已在图 4-17 中详细描述。）我们通过迭代 的方式生成了词元 ID。
+
+![image-20261220211625146](../study-note/pic/0418.png)
+
+#### 【测试用例-生成文本函数】
+
+【test0406_p112_gpt_model_generate_text_module_main.py】
+
+```python
+import tiktoken
+import torch
+
+from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
+from src.chapter04.test0406_p112_gpt_model_generate_text_module import generate_text_simple
+
+print("\n\n===使用python字典指定小型GPT-2模型的配置")
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,
+    "context_length": 1024,
+    "emb_dim": 768,
+    "n_heads": 12,
+    "n_layers": 12,
+    "drop_rate": 0.1,
+    "qkv_bias": False
+}
+
+# 测试案例-使用generate_text_simple生成文本（生成下一个词元）
+start_context = "Hello, I am"
+
+print("\n=== 使用第2章介绍的tiktoken分词器对包含两个文本输入的批次进行分词处理， 以供GPT模型使用")
+tokenizer = tiktoken.get_encoding("gpt2")
+encoded_token_ids = tokenizer.encode(start_context)
+print("编码后的词元id = ", encoded_token_ids)
+# 编码后的词元id =  [15496, 11, 314, 716]
+
+# 添加batch维度
+encoded_tensor = torch.tensor(encoded_token_ids).unsqueeze(0)
+print("编码后的张量形状，encoded_tensor.shape = ", encoded_tensor.shape)
+# encoded_tensor.shape =  torch.Size([1, 4])
+print("encoded_tensor = ", encoded_tensor)
+# encoded_tensor =  tensor([[15496,    11,   314,   716]])
+
+print("\n\n===使用GPT模型处理输入词元")
+torch.manual_seed(123)
+diy_gpt_model = DiyGPTModel(GPT_CONFIG_124M)
+# 模型设置为 .eval()模式， 这将禁用诸如 dropout 等只在训练期间使用的随机组件。
+diy_gpt_model.eval() # 关闭 dropout
+
+# 对编码后的输入张量使用 generate_text_simple 函数
+next_token_predict_result = generate_text_simple(
+    gpt_model=diy_gpt_model,
+    index_array=encoded_tensor,
+    max_new_tokens=6,
+    context_size=GPT_CONFIG_124M["context_length"]
+)
+print("next_token_predict_result = ", next_token_predict_result)
+print("next_token_predict_result.shape = ", next_token_predict_result.shape) # shape=(1,10)
+# next_token_predict_result =  tensor([[15496,    11,   314,   716, 27018, 24086, 47843, 30961, 42348,  7267]])
+# next_token_predict_result.shape =  torch.Size([1, 10])
+
+# 使用分词器的解码方法.decode()把id转为文本
+decoded_text = tokenizer.decode(next_token_predict_result.squeeze(0).tolist())
+print("解密后的文本， decoded_text = ", decoded_text)
+# decoded_text =  Hello, I am Featureiman Byeswickattribute argue
+```
+
+【代码解说】
+
+- <font color=red>可以看到，模型生成了无意义的内容，完全不像连贯的文本“Hello, I am a model ready to help.” 发生了什么 </font>？模型不能生成连贯文本的原因是我们还没有对其进行训练。到目前为止，我们只是 实现了 GPT 架构，并用初始随机权重初始化了 GPT 模型实例。
+
+<br>
+
+---
+
+# 【5】在无标签数据上进行预训练
+
+
 
 
 

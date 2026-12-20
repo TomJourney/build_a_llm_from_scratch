@@ -28,12 +28,14 @@ print("编码后的词元id = ", encoded_token_ids)
 encoded_tensor = torch.tensor(encoded_token_ids).unsqueeze(0)
 print("编码后的张量形状，encoded_tensor.shape = ", encoded_tensor.shape)
 # encoded_tensor.shape =  torch.Size([1, 4])
+print("encoded_tensor = ", encoded_tensor)
+# encoded_tensor =  tensor([[15496,    11,   314,   716]])
 
 print("\n\n===使用GPT模型处理输入词元")
 torch.manual_seed(123)
 diy_gpt_model = DiyGPTModel(GPT_CONFIG_124M)
-# 模型设置为 .eval()模式
-diy_gpt_model.eval()
+# 模型设置为 .eval()模式， 这将禁用诸如 dropout 等只在训练期间使用的随机组件。
+diy_gpt_model.eval() # 关闭 dropout
 
 # 对编码后的输入张量使用 generate_text_simple 函数
 next_token_predict_result = generate_text_simple(
@@ -43,9 +45,9 @@ next_token_predict_result = generate_text_simple(
     context_size=GPT_CONFIG_124M["context_length"]
 )
 print("next_token_predict_result = ", next_token_predict_result)
-print("len(next_token_predict_result[0]) = ", len(next_token_predict_result[0]))
+print("next_token_predict_result.shape = ", next_token_predict_result.shape) # shape=(1,10)
 # next_token_predict_result =  tensor([[15496,    11,   314,   716, 27018, 24086, 47843, 30961, 42348,  7267]])
-# len(next_token_predict_result[0]) =  10
+# next_token_predict_result.shape =  torch.Size([1, 10])
 
 # 使用分词器的解码方法.decode()把id转为文本
 decoded_text = tokenizer.decode(next_token_predict_result.squeeze(0).tolist())
