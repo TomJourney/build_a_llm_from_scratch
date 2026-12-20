@@ -1,5 +1,3 @@
-from torch import nn
-import torch
 import torch.nn as nn
 from src.chapter04.test0403_p95_gelu_module import GELU
 
@@ -7,6 +5,8 @@ from src.chapter04.test0403_p95_gelu_module import GELU
 class FeedForward(nn.Module):
     def __init__(self, cfg):
         super().__init__()
+
+        # 定义一个小型神经网络，包括3层，2个线性层，1个GELU激活层
         self.layers = nn.Sequential(
             nn.Linear(cfg["emb_dim"], 4 * cfg["emb_dim"]),
             GELU(),
@@ -14,4 +14,5 @@ class FeedForward(nn.Module):
         )
 
     def forward(self, x):
+        # 输入经过3层神经网络， 得到输出
         return self.layers(x)

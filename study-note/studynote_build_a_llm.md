@@ -3565,9 +3565,33 @@ plt.show()
 
 使用 GELU函数来实现小型神经网络模块 FeedForward， 该模块将在大语言模型的 Transformer 块中使用。
 
+【前馈神经网络模块-test0403_p96_feed_forward_module.py】
 
+```python
+import torch.nn as nn
+from src.chapter04.test0403_p95_gelu_module import GELU
 
+# 前馈神经网络模块
+class FeedForward(nn.Module):
+    def __init__(self, cfg):
+        super().__init__()
 
+        # 定义一个小型神经网络，包括3层，2个线性层，1个GELU激活层
+        self.layers = nn.Sequential(
+            nn.Linear(cfg["emb_dim"], 4 * cfg["emb_dim"]),
+            GELU(),
+            nn.Linear(4 * cfg["emb_dim"], cfg["emb_dim"])
+        )
+
+    def forward(self, x):
+        # 输入经过3层神经网络， 得到输出
+        return self.layers(x)
+```
+
+【代码解说】
+
+- <font color=red>FeedForward 模块是一个小型神经网络，由两个线性层和一个 GELU 激活函数组成</font>。 
+- 在参数量为 1.24 亿的 GPT 模型中，该模块通过 GPT_CONFIG_124M 字典接收输入批次，其中每 个词元的嵌入维度为 768，即 ``` GPT_CONFIG_124M["emb_dim"] = 768```。
 
 
 
