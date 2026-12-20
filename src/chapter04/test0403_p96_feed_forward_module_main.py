@@ -12,11 +12,13 @@ GPT_CONFIG_124M = {
     "qkv_bias": False
 }
 
+# 创建前馈神经网络实例
 feed_forward = FeedForward(GPT_CONFIG_124M)
-# 创建批次维度为2的样本输入
-x = torch.rand(2, 3, 768)
+
+# 创建批次维度为2的样本输入( 每批2个样本，每个样本3个词元，每个词元的嵌入维度为768 )
+batch_inputs = torch.rand(2, 3, 768)
 # 通过前馈神经网络处理输入样本
-feed_forward_result = feed_forward(x)
+feed_forward_result = feed_forward(batch_inputs)
 print("\n\n===feed_forward_result.shape = ", feed_forward_result.shape)
 # ===feed_forward_result.shape =  torch.Size([2, 3, 768])
 print("\nfeed_forward_result = ", feed_forward_result)
