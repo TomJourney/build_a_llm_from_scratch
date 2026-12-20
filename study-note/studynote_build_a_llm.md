@@ -3786,7 +3786,7 @@ print_gradient(model_with_shortcut, sample_input)
 
 - <font color=red>这种多头注意力+前馈层的组合</font> 不 仅提供了对输入更细致的理解和处理，而且提升了模型处理复杂数据模式的整体能力，如图4-13所示。
 
-![image-20261220151613937](../study-note/pic/0413.png)
+![image-20261220153548837](/Users/rong/build_a_llm_from_scratch/study-note/pic/0413.png)
 
 ### 【4.5.1】Transformer块组件实现（包含掩码多头注意力+前馈层）
 
@@ -3843,9 +3843,9 @@ class TransformerBlock(nn.Module):
 
 【代码说明】
 
-- 这段代码定义了一个 TransformerBlock 类，该类在 PyTorch 中实现了一个多头注意力机制 （MultiHeadAttention）和一个前馈神经网络（FeedForward）。 
-- 层归一化（LayerNorm）应用于这两个组件之前，而 dropout 应用于这两个组件之后，以便 对模型进行正则化并防止过拟合。
-- TransformerBlock 类还实现了前向传播，其中每个组件后面都跟着一个快捷连接，将块 的输入加到其输出上。这个关键特性有助于在训练过程中使梯度在网络中流动，并改善深度模型 的学习效果
+- <font color=red>这段代码定义了一个 TransformerBlock 类：</font> 该类在 PyTorch 中实现了一个多头注意力机制 （MultiHeadAttention）和一个前馈神经网络（FeedForward）。 
+- <font color=red>层归一化与dropout：</font> 层归一化（LayerNorm）应用于这两个组件之前，而 dropout 应用于这两个组件之后，以便 对模型进行正则化并防止过拟合。
+- <font color=red>前向传播+快捷连接：</font>  TransformerBlock 类还实现了前向传播，其中每个组件后面都跟着一个快捷连接，将块 的输入加到其输出上。这个关键特性有助于在训练过程中使梯度在网络中流动，并改善深度模型 的学习效果； 
 
 【测试用例-Transformer块组件】
 
@@ -3905,6 +3905,35 @@ print("\ntransformer_block_output = ", transformer_block_output)
 ---
 
 ## 【4.6】实现GPT模型
+
+我们将把 DummyTransformerBlock 占位符和 DummyLayerNorm 占位符替换为 之前编写的真正的 TransformerBlock 类和 LayerNorm 类，从而组装出一个完全可用且参数 量为 1.24 亿的 GPT-2 模型。
+
+- 补充：在第 5 章中，我们将对 GPT-2 模型进行预训练。在第 6 章中，我们 将从 OpenAI 加载预训练的权重。
+
+### 【4.6.1】GPT模型架构概览
+
+<font color=red>GPT模型架构概览，如图 4-15 所示，其中包括了我们到 目前为止讨论的所有概念</font>。
+
+- <font color=red>可以看到，Transformer 块在 GPT 模型架构中被多次重复。</font>  在参数量为 1.24 亿的 GPT-2 模型中，这个 Transformer 块被重复使用了 12 次，这可以通过 GPT_CONFIG_124M 字典中的 n_layers 条目进行指定。在最大规模的 GPT-2 模型（参数量为 15.42 亿）中，这个 Transformer 块被重复了 48 次。
+- <font color=red>最终 Transformer 块的输出会经过最后一步的层归一化处理，然后传递到线性输出层。</font>  这 个层会将 Transformer 的输出映射到一个高维空间（在本例中为 50 257 维，对应模型的词汇表 大小），以预测序列中的下一个词元。
+
+![image-20261220154047564](../study-note/pic/0415.png)
+
+### 【4.6.2】GPT模型架构的实现
+
+【】
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
