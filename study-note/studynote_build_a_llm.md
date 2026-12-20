@@ -3561,7 +3561,7 @@ plt.show()
 
 <br>
 
-### 【4.3.3.】实现小型神经网络模块 FeedForward
+### 【4.3.3.】实现前馈神经网络FeedForward
 
 使用 GELU函数来实现小型神经网络模块 FeedForward， 该模块将在大语言模型的 Transformer 块中使用。
 
@@ -3593,7 +3593,7 @@ class FeedForward(nn.Module):
 - <font color=red>FeedForward 模块是一个小型神经网络，由两个线性层和一个 GELU 激活函数组成</font>。 
 - 在参数量为 1.24 亿的 GPT 模型中，该模块通过 GPT_CONFIG_124M 字典接收输入批次，其中每 个词元的嵌入维度为 768，即 ``` GPT_CONFIG_124M["emb_dim"] = 768```。
 
-
+![image-20261220140127727](../study-note/pic/0409.png)
 
 
 
