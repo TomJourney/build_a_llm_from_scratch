@@ -3896,9 +3896,15 @@ print("\ntransformer_block_output = ", transformer_block_output)
 
 <br>
 
-在实现了 Transformer 块之后，我们现在具备了构建 GPT 架构所需的所有构建块。如图 4-14 所示，Transformer 块结合了层归一化、前馈神经网络、GELU 激活函数和快捷连接。
+在实现了 Transformer 块之后，我们现在具备了构建 GPT 架构所需的所有构建块。如图 4-14 所示，<font color=red>Transformer 块结合了层归一化、前馈神经网络、GELU 激活函数和快捷连接 </font>。
 
 ![image-20261220152628645](../study-note/pic/0414.png)
+
+<br>
+
+---
+
+## 【4.6】实现GPT模型
 
 
 
