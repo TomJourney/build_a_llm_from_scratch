@@ -2,7 +2,7 @@ import torch.nn as nn
 
 from src.chapter04.test0403_p95_gelu_module import GELU
 
-
+# 4.4 基于快捷连接的神经网络
 class ExampleDeepNeuralNetwork(nn.Module):
     def __init__(self, layer_sizes, use_shortcut):
         super().__init__()

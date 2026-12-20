@@ -3654,17 +3654,48 @@ print("\nfeed_forward_result = ", feed_forward_result)
 
 ## 【4.4】添加快捷连接 
 
+<font color=red>快捷连接定义：</font> **快捷连接（Shortcut Connection，常称为残差连接 Residual Connection）**： 在神经网络中，将某一层的输入，**跳过一层或多层网络运算**，直接传递到后续层，与该位置主干分支的输出进行融合（ResNet 中是逐元素相加）的一种跨层连接结构。
 
+- <font color=red>快捷连接的目的：</font> 最初用 于计算机视觉中的深度网络（特别是残差网络），目的是缓解梯度消失问题。梯度消失问题指的 是在训练过程中，梯度在反向传播时逐渐变小，导致早期网络层难以有效训练。
 
+### 【4.4.1】快捷连接的实现 
 
+<font color=red>如图 4-12 所示，快捷连接通过跳过一个或多个层，为梯度在网络中的流动提供了一条可替代 且更短的路径 </font>。这是通过将一层的输出添加到后续层的输出中实现的。这也是为什么这种连接被 称为跳跃连接。在反向传播训练中，它们在维持梯度流动方面扮演着至关重要的角色。
 
+![image-20261220143045506](../study-note/pic/0412.png)
 
+#### 【基于快捷连接的神经网络代码实现】
 
+```python
+import torch.nn as nn
 
+from src.chapter04.test0403_p95_gelu_module import GELU
 
+# 4.4 基于快捷连接的神经网络
+class ExampleDeepNeuralNetwork(nn.Module):
+    def __init__(self, layer_sizes, use_shortcut):
+        super().__init__()
+        self.use_shortcut = use_shortcut
+        # 定义具有5层的深度神经网络，每层由一个线性层和一个GELU激活函数组成
+        self.layers = nn.ModuleList([
+            nn.Sequential(nn.Linear(layer_sizes[0], layer_sizes[1]), GELU()),
+            nn.Sequential(nn.Linear(layer_sizes[1], layer_sizes[2]), GELU()),
+            nn.Sequential(nn.Linear(layer_sizes[2], layer_sizes[3]), GELU()),
+            nn.Sequential(nn.Linear(layer_sizes[3], layer_sizes[4]), GELU()),
+            nn.Sequential(nn.Linear(layer_sizes[4], layer_sizes[5]), GELU())
+        ])
 
-
-
+    def forward(self, x):
+        for layer in self.layers:
+            # 计算当前层的输出
+            layer_output = layer(x)
+            # 检查是否可以使用快捷连接
+            if self.use_shortcut and x.shape == layer_output.shape:
+                x = x + layer_output
+            else:
+                x = layer_output
+        return x
+```
 
 
 
