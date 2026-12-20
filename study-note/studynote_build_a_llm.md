@@ -3697,5 +3697,98 @@ class ExampleDeepNeuralNetwork(nn.Module):
         return x
 ```
 
+#### 【没有快捷连接与有快捷连接的神经网络比对】
+
+【test0404_p99_shortcut_connection_module_main.py】
+
+```python
+import torch
+import torch.nn as nn
+from src.chapter04.test0404_p99_shortcut_connection_module import ExampleDeepNeuralNetwork
+
+# 实现没有快捷连接的神经网络（以便与快捷连接的神经网络做比对）
+layer_sizes = [3, 3, 3, 3, 3, 1]
+sample_input = torch.tensor([[1., 0., -1.]])
+
+# 指定随机种子用于初始化权重，以确保结果可复现
+torch.manual_seed(123)
+
+# ========== 【1】 创建神经网络实例, use_shortcut=False，表示没有快捷连接的神经网络
+model_without_shortcut = ExampleDeepNeuralNetwork(layer_sizes, use_shortcut=False)
+
+# 定义在模型的反向传播过程中计算梯度的函数
+def print_gradient(model, x):
+    # 前向传播
+    output = model(x)
+    target = torch.tensor([[0.]])
+
+    # 基于目标和输出之间的差距来计算损失
+    loss = nn.MSELoss()
+    loss = loss(output, target)
+
+    # 使用反向传播来计算梯度
+    loss.backward()
+
+    # 打印梯度
+    for name, param in model.named_parameters():
+        if 'weight' in name:
+            print(f"{name} has gradient name of {param.grad.abs().mean().item()}")
+
+print("\n===使用print_gradient函数打印没有快捷连接模型的梯度")
+print_gradient(model_without_shortcut, sample_input)
+# layers.0.0.weight has gradient name of 0.00020173587836325169
+# layers.1.0.weight has gradient name of 0.0001201116101583466
+# layers.2.0.weight has gradient name of 0.0007152041653171182
+# layers.3.0.weight has gradient name of 0.001398873864673078
+# layers.4.0.weight has gradient name of 0.005049646366387606
+
+# ========== 【2】创建神经网络实例, use_shortcut=True，表示基于快捷连接的神经网络
+torch.manual_seed(123)
+model_with_shortcut = ExampleDeepNeuralNetwork(layer_sizes, use_shortcut=True)
+print("\n===使用print_gradient函数打印基于快捷连接的模型的梯度")
+print_gradient(model_with_shortcut, sample_input)
+# layers.0.0.weight has gradient name of 0.22169792652130127
+# layers.1.0.weight has gradient name of 0.20694106817245483
+# layers.2.0.weight has gradient name of 0.32896995544433594
+# layers.3.0.weight has gradient name of 0.2665732502937317
+# layers.4.0.weight has gradient name of 1.3258541822433472
+```
+
+【代码说明】
+
+- 这段代码定义了一个损失函数，用于计算模型输出与用户指定目标（为简化处理，这里设为 0） 的接近程度。然后，当调用 loss.backward()时，PyTorch 会计算模型中每一层的损失梯度。 我们可以通过 model.named_parameters()迭代权重参数。
+- <font color=red>.backward()方法是 PyTorch 中的一个便捷方法，它可以在模型训练中计算所需的损失梯度</font>，而无须我们自己手动实现复杂的梯度计算过程，这极大地简化了深度神经网络的 使用。
+
+【包含快捷连接与否的梯度比对】
+
+- <font color=red>不包含快捷连接的print_gradients 函数的输出显示： </font> 梯度在从最后一层（layers.4）到第 1 层（layers.0） 的过程中逐渐变小，这种现象称为<font color=red>梯度消失问题</font>。
+- <font color=red>快捷连接在解决深度神经网络中梯度消失问题的限制方面非常重要</font>。快捷连接是诸如 大语言模型等超大规模模型的核心构建块，它们将通过确保各层之间梯度的稳定流动来帮助实现 更有效的训练。
+
+<br>
+
+接下来，**我们会把之前讨论的所有概念（层归一化、GELU 激活函数、前馈神经网络和快捷 连接）连接在一个 Transformer 块**中，这是构建 GPT 架构所需的最后一个构建块。
+
+<br>
+
+---
+
+## 【4.5】连接 Transformer块中的注意力层和线性层
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 

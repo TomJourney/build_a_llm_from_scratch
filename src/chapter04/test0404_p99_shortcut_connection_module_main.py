@@ -2,9 +2,14 @@ import torch
 import torch.nn as nn
 from src.chapter04.test0404_p99_shortcut_connection_module import ExampleDeepNeuralNetwork
 
+# 实现没有快捷连接的神经网络（以便与快捷连接的神经网络做比对）
 layer_sizes = [3, 3, 3, 3, 3, 1]
 sample_input = torch.tensor([[1., 0., -1.]])
+
+# 指定随机种子用于初始化权重，以确保结果可复现
 torch.manual_seed(123)
+
+# ========== 【1】 创建神经网络实例, use_shortcut=False，表示没有快捷连接的神经网络
 model_without_shortcut = ExampleDeepNeuralNetwork(layer_sizes, use_shortcut=False)
 
 # 定义在模型的反向传播过程中计算梯度的函数
@@ -13,7 +18,7 @@ def print_gradient(model, x):
     output = model(x)
     target = torch.tensor([[0.]])
 
-    # 计算损失
+    # 基于目标和输出之间的差距来计算损失
     loss = nn.MSELoss()
     loss = loss(output, target)
 
@@ -33,7 +38,7 @@ print_gradient(model_without_shortcut, sample_input)
 # layers.3.0.weight has gradient name of 0.001398873864673078
 # layers.4.0.weight has gradient name of 0.005049646366387606
 
-# 实例化一个包含快捷连接的模型， 并观察它的比较结果
+# ========== 【2】创建神经网络实例, use_shortcut=True，表示基于快捷连接的神经网络
 torch.manual_seed(123)
 model_with_shortcut = ExampleDeepNeuralNetwork(layer_sizes, use_shortcut=True)
 print("\n===使用print_gradient函数打印基于快捷连接的模型的梯度")
