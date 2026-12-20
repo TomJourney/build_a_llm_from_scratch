@@ -2,14 +2,19 @@ import torch
 import torch.nn as nn
 from src.chapter04.test0405_p103_transformer_block_module import TransformerBlock
 from src.chapter04.test0402_p90_layer_norm_module import LayerNorm
+
+# GPT 模型架构的实现
 class DiyGPTModel(nn.Module):
     def __init__(self, cfg):
         super().__init__()
-        self.token_emb = nn.Embedding(cfg["vocab_size"], cfg["emb_dim"])
-        self.position_emb = nn.Embedding(cfg["context_length"], cfg["emb_dim"])
+        self.token_emb = nn.Embedding(cfg["vocab_size"], cfg["emb_dim"]) # shape=(50257, 768)
+
+        # context_length 表示单样本（或单句子）的词元数
+        self.position_emb = nn.Embedding(cfg["context_length"], cfg["emb_dim"]) # shape=(1024, 768)
         self.dropout_emb = nn.Dropout(cfg["drop_rate"])
 
         # Transformer块的顺序栈，其层数与cfg指定的层数相同
+        # 堆叠 n_layers 个 Transformer块
         self.transformer_blocks = nn.Sequential(
             *[TransformerBlock(cfg) for _ in range(cfg["n_layers"])]
         )
@@ -19,18 +24,26 @@ class DiyGPTModel(nn.Module):
         self.out_head = nn.Linear(cfg["emb_dim"], cfg["vocab_size"], bias=False)
 
     # 前向传播
-    def forward(self, in_index):
-        batch_size, sequence_length = in_index.shape
-        token_embs = self.token_emb(in_index)
+    def forward(self, batch_inputs):
+        batch_size, sequence_length = batch_inputs.shape
+        token_embs = self.token_emb(batch_inputs)
+        print("batch_inputs.shape", token_embs.shape)
+        print("batch_inputs", batch_inputs)
 
+        # 计算位置嵌入
         # device的设置允许我们在CPU或GPU上训练模型，具体取决于输入数据所在设备
         position_embs = self.position_emb(
-            torch.arange(sequence_length, device=in_index.device)
+            torch.arange(sequence_length, device=batch_inputs.device)
         )
         x = token_embs + position_embs
         x = self.dropout_emb(x)
+
+        # 执行 n_layers 个 Transformer块(每个Transformer块包括：掩码多头注意力+前馈层)
         x = self.transformer_blocks(x)
+
+        # 最终层归一化，计算注意力分数权重
         x = self.final_norm(x)
+
         # logits表示下一个词元的非归一化概率
         logits = self.out_head(x)
         return logits

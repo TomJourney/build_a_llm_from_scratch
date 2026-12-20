@@ -3921,9 +3921,146 @@ print("\ntransformer_block_output = ", transformer_block_output)
 
 ### 【4.6.2】GPT模型架构的实现
 
-【】
+#### 【GPT模型架构类-test0406_p107_gpt_model_module.py】
 
+```python
+import torch
+import torch.nn as nn
+from src.chapter04.test0405_p103_transformer_block_module import TransformerBlock
+from src.chapter04.test0402_p90_layer_norm_module import LayerNorm
 
+# GPT 模型架构的实现
+class DiyGPTModel(nn.Module):
+    def __init__(self, cfg):
+        super().__init__()
+        self.token_emb = nn.Embedding(cfg["vocab_size"], cfg["emb_dim"]) # shape=(50257, 768)
+
+        # context_length 表示单样本（或单句子）的词元数
+        self.position_emb = nn.Embedding(cfg["context_length"], cfg["emb_dim"]) # shape=(1024, 768)
+        self.dropout_emb = nn.Dropout(cfg["drop_rate"])
+
+        # Transformer块的顺序栈，其层数与cfg指定的层数相同
+        # 堆叠 n_layers 个 Transformer块
+        self.transformer_blocks = nn.Sequential(
+            *[TransformerBlock(cfg) for _ in range(cfg["n_layers"])]
+        )
+        # 层归一化
+        self.final_norm = LayerNorm(cfg["emb_dim"])
+        # 无偏置的线性输出头，把Transformer的输出投射到分词器的词汇空间，为词汇中的每个词元生成分数
+        self.out_head = nn.Linear(cfg["emb_dim"], cfg["vocab_size"], bias=False)
+
+    # 前向传播
+
+    def forward(self, batch_inputs):
+        # batch_inputs 是词元索引
+        batch_size, sequence_length = batch_inputs.shape
+        token_embs = self.token_emb(batch_inputs)  # 计算输入词元索引的嵌入表示
+        print("batch_inputs.shape", token_embs.shape)
+        print("batch_inputs", batch_inputs)
+
+        # 计算位置嵌入
+        # device的设置允许我们在CPU或GPU上训练模型，具体取决于输入数据所在设备
+        position_embs = self.position_emb(
+            torch.arange(sequence_length, device=batch_inputs.device))
+        x = token_embs + position_embs
+        x = self.dropout_emb(x)
+
+        # 执行 n_layers 个 Transformer块(每个Transformer块包括：掩码多头注意力+前馈层)
+        x = self.transformer_blocks(x)
+
+        # 最终层归一化，计算注意力分数权重
+        x = self.final_norm(x)
+
+        # 计算 logits， logits表示下一个词元的非归一化概率
+        logits = self.out_head(x)
+        return logits
+```
+
+【代码说明】
+
+- \__init__方法：
+  - 通过 Python 字典 cfg 传递的配置来初始化词元嵌 入层和位置嵌入层。这些嵌入层负责将输入的词元索引转换为稠密向量，并添加位置信息；
+  - 接下来，__init__方法会创建一个 TransformerBlock 模块的顺序栈，其层数与 cfg 中 指定的层数相同。
+  - Transformer 块之后会应用一个 LayerNorm 层，将 Transformer 块的输出标准 化，以稳定学习过程。
+  - 最后，定义一个无偏置的线性输出头，将 Transformer 的输出投射到分词 器的词汇空间，为词汇中的每个词元生成分数（logits）。
+- forward方法-前向传播方法：
+  - 首先接收一批输入的词元索引；
+  - 然后计算它们的嵌入表示；
+  - 接着应用位置嵌入，将序列通过一系列 Transformer 块传递，并对最终输出进行归一化处理；
+  - 最后一步是计算 logits，这 些 logits代表了下一个词元的非归一化概率。我们将在 4.7节中把这些 logits转换为词元和文本输出。
+
+<br>
+
+#### 【测试用例-GPT模型架构类】
+
+```python
+import tiktoken
+import torch
+
+from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
+
+print("\n\n===使用python字典指定小型GPT-2模型的配置")
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,
+    "context_length": 1024,
+    "emb_dim": 768,
+    "n_heads": 12,
+    "n_layers": 12,
+    "drop_rate": 0.1,
+    "qkv_bias": False
+}
+
+print("\n=== 使用第2章介绍的tiktoken分词器对包含两个文本输入的批次进行分词处理， 以供GPT模型使用")
+tokenizer = tiktoken.get_encoding("gpt2")
+input_batch = []
+txt1 = "Every effort moves you"
+txt2 = "Every day holds a"
+
+print("\n=== tiktoken分词器分词结果")
+print("tokenizer.encode(txt1) = ", tokenizer.encode(txt1))
+print("tokenizer.encode(txt2) = ", tokenizer.encode(txt2))
+# tokenizer.encode(txt1) =  [6109, 3626, 6100, 345]
+# tokenizer.encode(txt2) =  [6109, 1110, 6622, 257]
+
+input_batch.append(torch.tensor(tokenizer.encode(txt1)))
+input_batch.append(torch.tensor(tokenizer.encode(txt2)))
+input_batch = torch.stack(input_batch, dim=0)
+print("\ninput_batch = ", input_batch)
+# input_batch =  tensor([[6109, 3626, 6100,  345],
+#         [6109, 1110, 6622,  257]])
+
+print("\n\n===使用GPT模型处理输入词元")
+torch.manual_seed(123)
+diy_gpt_model = DiyGPTModel(GPT_CONFIG_124M)
+diy_gpt_model_result = diy_gpt_model(input_batch)
+print("\ndiy_gpt_model_result.shape = ", diy_gpt_model_result.shape)
+print("\nGPT模型处理结果, diy_gpt_model_result = ", diy_gpt_model_result)
+# diy_gpt_model_result.shape =  torch.Size([2, 4, 50257])
+# diy_gpt_model_result =  tensor([[[ 0.3613,  0.4222, -0.0711,  ...,  0.3483,  0.4661, -0.2838],
+#          [-0.1792, -0.5660, -0.9485,  ...,  0.0477,  0.5181, -0.3168],
+#          [ 0.7120,  0.0332,  0.1085,  ...,  0.1018, -0.4327, -0.2553],
+#          [-1.0076,  0.3418, -0.1190,  ...,  0.7195,  0.4023,  0.0532]],
+#
+#         [[-0.2564,  0.0900,  0.0335,  ...,  0.2659,  0.4454, -0.6806],
+#          [ 0.1230,  0.3653, -0.2074,  ...,  0.7705,  0.2710,  0.2246],
+#          [ 1.0558,  1.0318, -0.2800,  ...,  0.6936,  0.3205, -0.3178],
+#          [-0.1565,  0.3926,  0.3288,  ...,  1.2630, -0.1858,  0.0388]]],
+#        grad_fn=<UnsafeViewBackward0>)
+
+print("\n\n===统计DiyGPT模型参数张量的总参数量")
+total_params = sum(p.numel() for p in diy_gpt_model.parameters())
+print(f"总参数量={total_params:,}")
+# 总参数量=163,009,536
+
+print("\n\n===计算GPTModel中1.63亿个参数的内存大小")
+# 假设每个参数占用4个字节
+total_size_bytes = total_params * 4
+total_size_mb = total_size_bytes / (1024 * 1024)
+print(f"模型所需内存大小={total_size_mb:.2f} MB")
+# 模型所需内存大小=621.83 MB
+```
+
+【代码说明】
 
 
 
