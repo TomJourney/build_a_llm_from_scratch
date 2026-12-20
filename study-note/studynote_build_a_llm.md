@@ -4051,7 +4051,7 @@ print("\nGPT模型处理结果, diy_gpt_model_result = ", diy_gpt_model_result)
 
 #### 【粗略估算模型架构及其规模】
 
-通过 numel()（“number of elements”的缩写）方法可以统计模型参数张量的总参数量：
+通过 <font color=red>numel()（“number of elements”的缩写）方法</font> 可以统计模型参数张量的总参数量：
 
 ```python
 print("\n\n===统计DiyGPT模型参数张量的总参数量")
@@ -4067,19 +4067,52 @@ print(f"模型所需内存大小={total_size_mb:.2f} MB")
 # 模型所需内存大小=621.83 MB
 ```
 
-【代码解说】
+### 【4.6.3】权重共享
 
-你可能会注意到一个差异。前面我们提到要初始化一个参数量为 1.24 亿的 GPT 模型，那为什么上面代码实际输出的参数量是 1.63 亿呢？
+前面我们提到要初始化一个参数量为 1.24 亿的 GPT 模型，那为什么上面代码实际输出的参数量是 1.63 亿呢？
 
+- <font color=red>原因在于原始 GPT-2 架构中使用了一个叫作权重共享（weight tying）的概念 </font>。也就是说，原 始 GPT-2 架构是将词元嵌入层作为输出层重复使用的。
 
+```python
+print("\n========== 权重共享 ==========")
+# 让我们来看看前面通过 GPTModel 在模型上初始化的词元嵌入层和线性输出层的形状
+print("Token embedding layer shape:", diy_gpt_model.token_emb.weight.shape)
+print("Output layer shape:", diy_gpt_model.out_head.weight.shape)
+# Token embedding layer shape: torch.Size([50257, 768])
+# Output layer shape: torch.Size([50257, 768])
 
+# 根据权重共享的概念，我们需要从总的 GPT-2 模型参数计数中减去输出层的参数量：
+# numel()（“number of elements”的缩写）
+total_params_gpt2 = (
+ total_params - sum(p.numel()  for p in diy_gpt_model.out_head.parameters())
+)
+print(f"Number of trainable parameters", f"considering weight tying: {total_params_gpt2:,}")
+# Number of trainable parameters considering weight tying: 124,412,160
+# 现在模型只有 1.24 亿个参数，与 GPT-2 模型的原始大小相当。
+```
 
+#### 【小结】
 
+- 权重共享可以减少模型的总体内存占用和计算复杂度。不过，根据我的经验，使用单独的词 元嵌入层和输出层可以获得更好的训练效果和模型性能。因此，我们在 GPTModel 实现中使用了 单独的层。这一点在现代大语言模型中同样适用。<font color=red>不过，我们将在第 6 章中再次回顾并实现权重 共享的概念，到时会加载来自 OpenAI 的预训练权重 </font>。
+- 我们已经实现了 GPTModel 架构，并看到它输出了形状为[batch_size, num_tokens, vocab_size]的数值张量。接下来，我们将编写代码，将这些输出张量转换为文本。
 
+<br>
 
+---
 
+## 【4.7】生成文本
 
+### 【4.7.1】大模型逐步生成文本的过程
 
+ 4-16 展示了 GPT 模型如何根据输入上下文（比如“Hello, I am”）逐步生成文本的过程。
+
+![image-20261220195209987](../study-note/pic/0416.png)
+
+### 【4.7.2】大模型把输出张量转为生成文本的过程
+
+GPT 模型将输出张量转化为生成文本的过程涉及多个步骤，如图 4-17 所示。<font color=red>这些步骤包括 解码输出张量、根据概率分布选择词元，以及将这些词元转换为人类可读的文本 </font>。
+
+![image-20261220195423536](../study-note/pic/0417.png)
 
 
 

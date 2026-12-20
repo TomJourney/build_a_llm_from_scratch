@@ -63,3 +63,19 @@ total_size_mb = total_size_bytes / (1024 * 1024)
 print(f"模型所需内存大小={total_size_mb:.2f} MB")
 # 模型所需内存大小=621.83 MB
 
+# ========== 权重共享 ==========
+print("\n========== 权重共享 ==========")
+# 让我们来看看前面通过 GPTModel 在模型上初始化的词元嵌入层和线性输出层的形状
+print("Token embedding layer shape:", diy_gpt_model.token_emb.weight.shape)
+print("Output layer shape:", diy_gpt_model.out_head.weight.shape)
+# Token embedding layer shape: torch.Size([50257, 768])
+# Output layer shape: torch.Size([50257, 768])
+
+# 根据权重共享的概念，我们需要从总的 GPT-2 模型参数计数中减去输出层的参数量：
+# numel()（“number of elements”的缩写）
+total_params_gpt2 = (
+ total_params - sum(p.numel()  for p in diy_gpt_model.out_head.parameters())
+)
+print(f"Number of trainable parameters", f"considering weight tying: {total_params_gpt2:,}")
+# Number of trainable parameters considering weight tying: 124,412,160
+# 现在模型只有 1.24 亿个参数，与 GPT-2 模型的原始大小相当。
