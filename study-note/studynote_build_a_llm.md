@@ -3278,9 +3278,221 @@ print("\n=== logits = ", logits)
 
 ## 【4.2】使用层归一化进行归一化激活
 
-由于梯度消失或梯度爆炸等问题，训练深层神经网络有时会变得具有挑战性。
+由于梯度消失或梯度爆炸等问题，训练深层神经网络有时会变得具有挑战性。换句话说，网络难以学习数据中的潜在模式，从而无法进行准确预测或决策。
 
-换句话说，网络难以学习数据中的潜在模式，从而无法进行准确预测或决策。
+### 【4.2.1】层归一化介绍
+
+<font color=red>层归一化：</font>主要思想是调 整神经网络层的激活（输出），使其均值为 0 且方差（单位方差）为 1。
+
+- 这种调整有助于加速权 重的有效收敛，并确保训练过程的一致性和可靠性。
+
+![image-20261220103638461](../study-note/pic/0405.png)
+
+我们实现了一个具有 5 个输入和 6 个输出的神经网 络层，并将其应用于两个输入示例：
+
+```python
+print("\n\n=== 层归一化")
+torch.manual_seed(123)
+# 步骤1： 创建2个训练样本，每个样本包含5个维度或特征
+batch_example = torch.randn(2, 5)
+print("batch_example = ", batch_example)
+# batch_example =  tensor([[-0.1115,  0.1204, -0.3696, -0.2404, -1.1969],
+#         [ 0.2093, -0.9724, -0.7550,  0.3239, -0.1085]])
+
+# nn.Sequential多个转换器按顺序执行：用 PyTorch 搭建了一个两步串联的小网络层:先做线性变换,再过 ReLU 激活。
+layer = nn.Sequential(nn.Linear(5, 6), nn.ReLU())
+layer_out = layer(batch_example)
+print("层处理（输出）结果-layer_out = ", layer_out)
+# 层处理（输出）结果-layer_out =  tensor([[0.2260, 0.3470, 0.0000, 0.2216, 0.0000, 0.0000],
+#         [0.2133, 0.2394, 0.0000, 0.5198, 0.3297, 0.0000]],
+#        grad_fn=<ReluBackward0>)
+```
+
+【代码说明】
+
+- nn.Sequential(nn.Linear(5, 6), nn.ReLU())： 我们编写的神经网络层包括一个线性层和一个非线性激活函数 ReLU（修正线性单元），ReLU 是 神经网络中的一种标准激活函数。
+- <font color=red>激活函数ReLU：</font> 它只是简单地将负输 入值设为 0，从而确保层的输出值都是正值；
+
+<br>
+
+### 【4.2.2】检查均值与方差
+
+对这些输出应用层归一化之前，先检查一下均值和方差：
+
+```python
+print("\n=== 层归一化前，检查层处理结果的均值与方差")
+# layer_out.shape = (2,6)
+layer_out_mean = layer_out.mean(dim=-1, keepdim=True)    # layer_out_mean.shape=(2,6)
+layer_out_variance = layer_out.var(dim=-1, keepdim=True) # layer_out_variance.shape=(2,6)
+print("均值mean = ", layer_out_mean, "\n方差variance = ", layer_out_variance)
+# 均值mean =  tensor([[0.1324],
+#         [0.2170]], grad_fn=<MeanBackward1>)
+# 方差variance =  tensor([[0.0231],
+#         [0.0398]], grad_fn=<VarBackward0>)
+```
+
+【代码说明】
+
+- 在进行均值或方差等运算时，使用 keepdim=True 可以确保输出张量与输入张量具有相同 的维度<font color=red>（layer_out, layer_out_mean, layer_out_variance，三者的维形状都是(2,6)）</font>，尽管这类运算是沿指定的维度 dim 减少张量的。
+
+#### 【4.2.2.1】dim参数的作用
+
+![image-20261220105337006](../study-note/pic/0406.png)
+
+### 【4.2.3】执行层归一化
+
+```python
+# 步骤3：层归一化操作：具体方法是减少均值，并将结果除以方差的平方根（即标准差）
+print("\n===步骤3：层归一化操作：具体方法是减少均值，并将结果除以方差的平方根（即标准差）")
+layer_out_norm = (layer_out - layer_out_mean) / torch.sqrt(layer_out_variance)
+layer_out_norm_mean = layer_out_norm.mean(dim=-1, keepdim=True)
+layer_out_norm_variance = layer_out_norm.var(dim=-1, keepdim=True)
+print("层归一化结果 layer_out_norm = ", layer_out_norm) # layer_out_norm.shape=(2,6)
+print("层归一化结果均值 layer_out_norm_mean = ", layer_out_norm_mean) # layer_out_norm_mean.shape=(2,1)
+print("层归一化结果方差 layer_out_norm_variance = ", layer_out_norm_variance) # layer_out_norm_variance.shape=(2,1)
+# 层归一化结果 layer_out_norm =  tensor([[ 0.6159,  1.4126, -0.8719,  0.5872, -0.8719, -0.8719],
+#         [-0.0189,  0.1121, -1.0876,  1.5173,  0.5647, -1.0876]],
+#        grad_fn=<DivBackward0>)
+# 层归一化结果均值 layer_out_norm_mean =  tensor([[9.9341e-09],
+#         [0.0000e+00]], grad_fn=<MeanBackward1>)
+# 层归一化结果方差 layer_out_norm_variance =  tensor([[1.0000],
+#         [1.0000]], grad_fn=<VarBackward0>)
+```
+
+其中 $9.9341e^{-9}$ 采用科学计数法， 非常小，接近于0； 为了提高可读性，可以通过将 sci_mode 设置为 False 来关闭科学记数法，从而在打印张 量值时避免使用科学记数法：
+
+```python
+# 为提高可读性， 通过将sci_mode设置为False来关闭科学计数法，从而在打印张量值时避免使用科学计数法
+print("\n\n=== 通过将sci_mode设置为False来关闭科学计数法")
+torch.set_printoptions(sci_mode=False)
+print("层归一化结果均值 layer_out_norm_mean = ", layer_out_norm_mean)
+print("层归一化结果方差 layer_out_norm_variance = ", layer_out_norm_variance)
+# 层归一化结果均值 layer_out_norm_mean =  tensor([[    0.0000],
+#         [    0.0000]], grad_fn=<MeanBackward1>)
+# 层归一化结果方差 layer_out_norm_variance =  tensor([[1.0000],
+#         [1.0000]], grad_fn=<VarBackward0>)
+```
+
+【代码说明】
+
+- 归一化后，均值都是0，方差都是1，即层输出的注意力分数权重满足正态分布；
+
+<br>
+
+### 【4.2.4】整合到层归一化类
+
+【test0402_p90_layer_norm_module.py】
+
+```python
+import torch
+import torch.nn as nn
+
+# 层归一化类
+class LayerNorm(nn.Module):
+    def __init__(self, emb_dim):
+        super().__init__()
+        self.eps = 1e-5 # 小常数, epsilon
+        # 这两行定义了 LayerNorm(层归一化)里两个可学习的参数:缩放系数 scale 和平移系数 shift。
+        self.scale = nn.Parameter(torch.ones(emb_dim))
+        self.shift = nn.Parameter(torch.zeros(emb_dim))
+
+    def forward(self, batch_example):
+        print("batch_example.shape = ", batch_example.shape) # batch_example.shape=(2,5)
+        print("batch_example = ", batch_example)
+        # batch_example.shape = torch.Size([2, 5])
+        # batch_example = tensor([[-0.1115, 0.1204, -0.3696, -0.2404, -1.1969],
+        #             [0.2093, -0.9724, -0.7550, 0.3239, -0.1085]])
+        mean = batch_example.mean(dim=-1, keepdim=True) # 计算注意力分数矩阵的均值
+        variance = batch_example.var(dim=-1, keepdim=True, unbiased=False) # 计算注意力分数矩阵的方差
+        norm_batch_example = (batch_example - mean) / torch.sqrt(variance + self.eps) # 执行归一化
+        return self.scale * norm_batch_example + self.shift
+```
+
+【测试用例-test0402_p90_layer_norm_module_main.py】
+
+```python
+import torch
+
+from src.chapter04.test0402_p90_layer_norm_module import LayerNorm
+
+print("\n\n=== 层归一化")
+torch.manual_seed(123)
+# 步骤1： 创建2个训练样本，每个样本包含5个维度或特征
+batch_example = torch.randn(2, 5)
+
+layer_norm = LayerNorm(emb_dim=5)
+layer_norm_result = layer_norm(batch_example)
+
+layer_norm_result_mean = layer_norm_result.mean(dim=-1, keepdim=True)
+layer_norm_result_variance = layer_norm_result.var(dim=-1, keepdim=True, unbiased=False)
+# 关闭科学计数法
+torch.set_printoptions(sci_mode=False)
+print("层归一化结果均值mean = ", layer_norm_result_mean)
+print("层归一化结果方差variance = ", layer_norm_result_variance)
+# 层归一化结果均值mean =  tensor([[    -0.0000],
+#         [     0.0000]], grad_fn=<MeanBackward1>)
+# 层归一化结果方差variance =  tensor([[1.0000],
+#         [1.0000]], grad_fn=<VarBackward0>)
+```
+
+【代码说明】
+
+- 这个层归一化的具体实现作用在输入张量 x（x是输入的批量样本） 的最后一个维度上，该维度对应于嵌入维度 （emb_dim）；
+- 变量 eps 是一个小常数（epsilon），在归一化过程中会被加到方差上以防止除零错误。
+- scale 和 shift 是两个可训练的参数（与输入维度相同），如果在训练过程中发现调整它们 可以改善模型的训练任务表现，那么大语言模型会自动进行调整。这使得模型能够学习适合其数 据处理的最佳缩放和偏移；
+
+<br>
+
+<font color=red>接下来，我们将 研究 GELU 激活函数</font>，它是大语言模型中使用的激活函数之一，而不是前面用过的传统 ReLU 函数。
+
+![image-20261220111817220](../study-note/pic/0407.png)
+
+## 【4.3】实现具有GELU激活函数的前馈神经网络
+
+<font color=red>我们将实现一个作为大语言模型 Transformer 块一部分的小型神经网络子模块</font>。首先要实现的是 GELU 激活函数，该函数在这个神经网络子模块中非常重要。
+
+- <font color=red>在大语言模型中，除了传统的 ReLU，还有其他几种激活函数，其中两个值得 注意的例子是 GELU（Gaussian Error Linear Unit）和 SwiGLU（Swish-gated Linear Unit）</font>。GELU 和 SwiGLU 是更为复杂且平滑的激活函数，分别结合了高斯分布和 sigmoid 门控线性 单元。与较为简单的 ReLU 激活函数相比，它们能够提升深度学习模型的性能。
+
+### 【4.3.1】GELU激活函数定义
+
+<font color=red>GELU激活函数定义</font>：GELU(Gaussian Error Linear Unit,高斯误差线性单元)由 Hendrycks 和 Gimpel 于 2016 年提出，定义如下：
+$$
+GELU(x) =x \cdot \Phi(x), 其中 \Phi(x) 是标准高斯分布的累积分布函数
+$$
+其中 Φ(x) 是标准正态分布的累积分布函数(CDF):
+
+$$\Phi(x) = \frac{1}{2}\left[1 + \text{erf}\left(\frac{x}{\sqrt{2}}\right)\right]$$
+
+所以精确形式为:
+
+$$\text{GELU}(x) = \frac{x}{2}\left[1 + \text{erf}\left(\frac{x}{\sqrt{2}}\right)\right]$$
+
+**直观理解:** 它相当于用输入值 x 乘以"该输入被保留的概率"Φ(x)。x 越大,越接近完全保留(近似 ReLU 的恒等部分); x 越负,越接近被置零;在 0 附近则平滑过渡,而不是像 ReLU 那样有拐点。
+
+**<font color=red>然而，在实际操作中，通常我们会使用一种计算量较小的近似实 现（原始的 GPT-2 模型也是使用这种通过曲线拟合得到的近似方法进行训练的），即常用的近似形式(tanh 近似):</font>**
+$$
+\text{GELU}(x) \approx 0.5 \cdot x \cdot \left(1 + \tanh\left[\sqrt{\frac{2}{\pi}}\left(x + 0.044715x^3\right)\right]\right)
+$$
+另一种更简单的近似是 x·σ(1.702x),其中 σ 为 sigmoid 函数。
+
+**性质:**
+
+- 光滑、处处可导,非单调(在 x 为负的一小段区间内会略低于 0)
+- 在 BERT、GPT 系列等 Transformer 模型中被广泛使用
+
+**PyTorch 用法:**
+
+```python
+import torch.nn as nn
+gelu = nn.GELU()                    # 精确版本
+gelu_tanh = nn.GELU(approximate='tanh')  # tanh 近似
+```
+
+<br>
+
+### 【4.3.2】GELU激活函数的实现
+
+
 
 
 

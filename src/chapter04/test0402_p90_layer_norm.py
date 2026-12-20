@@ -5,6 +5,11 @@ print("\n\n=== 层归一化")
 torch.manual_seed(123)
 # 步骤1： 创建2个训练样本，每个样本包含5个维度或特征
 batch_example = torch.randn(2, 5)
+print("batch_example = ", batch_example)
+# batch_example =  tensor([[-0.1115,  0.1204, -0.3696, -0.2404, -1.1969],
+#         [ 0.2093, -0.9724, -0.7550,  0.3239, -0.1085]])
+
+# nn.Sequential多个转换器按顺序执行：用 PyTorch 搭建了一个两步串联的小网络层:先做线性变换,再过 ReLU 激活。
 layer = nn.Sequential(nn.Linear(5, 6), nn.ReLU())
 layer_out = layer(batch_example)
 print("层处理（输出）结果-layer_out = ", layer_out)
@@ -27,9 +32,9 @@ print("\n===步骤3：层归一化操作：具体方法是减少均值，并将�
 layer_out_norm = (layer_out - layer_out_mean) / torch.sqrt(layer_out_variance)
 layer_out_norm_mean = layer_out_norm.mean(dim=-1, keepdim=True)
 layer_out_norm_variance = layer_out_norm.var(dim=-1, keepdim=True)
-print("层归一化结果 layer_out_norm = ", layer_out_norm)
-print("层归一化结果均值 layer_out_norm_mean = ", layer_out_norm_mean)
-print("层归一化结果方差 layer_out_norm_variance = ", layer_out_norm_variance)
+print("层归一化结果 layer_out_norm = ", layer_out_norm) # layer_out_norm.shape=(2,6)
+print("层归一化结果均值 layer_out_norm_mean = ", layer_out_norm_mean) # layer_out_norm_mean.shape=(2,1)
+print("层归一化结果方差 layer_out_norm_variance = ", layer_out_norm_variance) # layer_out_norm_variance.shape=(2,1)
 # 层归一化结果 layer_out_norm =  tensor([[ 0.6159,  1.4126, -0.8719,  0.5872, -0.8719, -0.8719],
 #         [-0.0189,  0.1121, -1.0876,  1.5173,  0.5647, -1.0876]],
 #        grad_fn=<DivBackward0>)
