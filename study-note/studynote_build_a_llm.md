@@ -3278,7 +3278,15 @@ print("\n=== logits = ", logits)
 
 ## 【4.2】使用层归一化进行归一化激活
 
-由于梯度消失或梯度爆炸等问题，训练深层神经网络有时会变得具有挑战性。换句话说，网络难以学习数据中的潜在模式，从而无法进行准确预测或决策。
+<font color=red>问题：由于梯度消失或梯度爆炸等问题，训练深层神经网络有时会变得具有挑战性</font>。
+
+- 换句话说，网络难以学习数据中的潜在模式，从而无法进行准确预测或决策。
+
+[层归一化介绍](https://blog.csdn.net/PacosonSWJTU/article/details/172816145?spm=1011.2415.3001.5331)
+
+<font color=red>层归一化作用</font>：最终 Transformer 块的输出会经过最后一步的层归一化处理，然后传递到线性输出层。这 个层会将 Transformer 的输出映射到一个高维空间（在本例中为 50 257 维，对应模型的词汇表 大小），以预测序列中的下一个词元。
+
+<br>
 
 ### 【4.2.1】层归一化介绍
 
@@ -3780,7 +3788,7 @@ print_gradient(model_with_shortcut, sample_input)
 
 图 4-13 展示了一个 Transformer 块，它结合了多个组件，包括掩码多头注意力模块（参见 第 3 章）和我们之前实现的 FeedForward 模块（参见 4.3 节）。当 Transformer 块处理输入序 列时，序列中的每个元素（如单词或子词）都被表示为一个固定大小的向量（此处为 768 维）。
 
-- Transformer 块内的操作，包括多头注意力和前馈层，旨在以保持这些向量维度的方式来转换 它们。
+- <font color=red>Transformer 块内的操作，包括多头注意力和前馈层，旨在以保持这些向量维度的方式来转换它们</font>。
 
 <font color=red>Transformer 块的核心思想：</font> 自注意力机制在多头注意力块中用于识别和分析输入序列中 元素之间的关系。相比之下，前馈神经网络则在每个位置上对数据进行单独的修改。
 
@@ -3788,7 +3796,7 @@ print_gradient(model_with_shortcut, sample_input)
 
 ![image-20261220153548837](/Users/rong/build_a_llm_from_scratch/study-note/pic/0413.png)
 
-### 【4.5.1】Transformer块组件实现（包含掩码多头注意力+前馈层）
+### 【4.5.1】Transformer块组件实现（包含层归一化+掩码多头注意力+前馈层+dropout）
 
 【注意力块-test0405_p103_transformer_block_module.py】
 
@@ -4146,9 +4154,9 @@ import torch
 
 # 生成文本（index_array是当前文本的索引数组，形状为(batch, n_tokens)）
 # gpt_model:已经训练好(或初始化好)的 GPT 模型
-# index_array:当前文本对应的词元 id 张量,形状为 (batch, n_tokens)
-# max_new_tokens:要生成多少个新词元
-# context_size:模型支持的最大上下文长度
+# index_array:当前文本对应的词元 id 张量,形状为 (batch, n_tokens); 如shape=(2,4)
+# max_new_tokens:要生成多少个新词元; 如 max_new_tokens=6
+# context_size:模型支持的最大上下文长度; 如 context_size=1024=1k 
 def generate_text_simple(gpt_model, index_array, max_new_tokens, context_size):
     for _ in range(max_new_tokens):
         # 模型一次只能处理有限长度的输入。如果当前文本比 context_size 长,就只保留最后 context_size 个词元。
@@ -4159,8 +4167,8 @@ def generate_text_simple(gpt_model, index_array, max_new_tokens, context_size):
         sub_input_index_array = index_array[:, -context_size:] # shape=(batch, context_size)
 
         # torch.no_grad() 表示不计算梯度,因为这里只是推理,不是训练,可以省内存、提速。
-        # 输出 logits 的形状是 (batch, context_size, vocab_size),即输入中每个位置对下一个词元的打分(覆盖整个词表)。
-        # logits表示词汇表里面各个 token对目标词元的注意力分数；后面通常再过 softmax 转为概率，用来选下一个 token。
+        # 输出 logits 的形状是 (batch, context_size, vocab_size)=(2,1024,50276),即输入中每个位置对下一个词元的打分(覆盖整个词表)。
+        # logits表示词汇表里面各个 token对目标词元(下一个词元)的注意力分数；后面通常再过 softmax 转为概率，用来选下一个 token。
         with torch.no_grad():
             logits = gpt_model(sub_input_index_array)
 
