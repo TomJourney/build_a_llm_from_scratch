@@ -1,6 +1,5 @@
 import torch
 
-
 # 文本到词元id转换的工具函数
 def text_to_tokens_ids(text, tokenizer):
     # 编码，词元化

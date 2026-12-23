@@ -4326,13 +4326,144 @@ def generate_text_simple(gpt_model, index_array, max_new_tokens, context_size):
 
 
 
-【预测第2个词元】
-
-【预测第1个词元】
-
 ---
 
 # 【5】在无标签数据上进行预训练
+
+构建大模型的3个主要阶段，本章主要关注第2个阶段：预训练大模型。
+
+![image-20261223201422912](../study-note/pic/0501.png)
+
+## 【5.1】评估文本生成模型 
+
+图 5-2 展示了本章节涵盖的 主题，并突出显示了上述 3 个步骤：
+
+- 回顾文本生成；
+- 讨论基本模型评估技术；
+- 计算训练集损失和验证集损失；
+
+![image-20261223201718126](../study-note/pic/0502.png)
+
+### 【5.1.1】使用GPT来生成文本
+
+图 5-3 展示了<font color=red>使用 GPT 模型的三步文本生成过程</font>：
+
+- 首先，分词器将输入文本转换为一系列词 元 ID（参见第 2 章）；
+- 然后，模型接收这些词元 ID 并生成相应的 logits，这些 logits 是表示词汇 表中每个词元的概率分布的向量（参见第 4 章）；
+- 最后，这些 logits 被转换回词元 ID，分词器会 将其解码为人类可读的文本，这样就完成了从文本输入到文本输出的循环。
+
+![image-20261223202014044](../study-note/pic/0503.png)
+
+#### 【代码实现-用于文本到词元ID转换的工具函数-test0501_p119_text_to_token_transfer_util_module.py】
+
+```python
+import torch
+
+# 文本到词元id转换的工具函数
+def text_to_tokens_ids(text, tokenizer):
+    # 编码，词元化
+    encoded = tokenizer.encode(text, allowed_special={'<|endoftext|>'})
+    # 使用 .unsqueeze(0) 添加batch维度
+    # .unsqueeze(0)：在第 0 维插入一个大小为 1 的维度。
+    encoded_tensor = torch.tensor(encoded).unsqueeze(0)
+    return encoded_tensor
+
+# 词元id到文本转换的工具函数
+def token_ids_to_text(token_ids, tokenizer):
+    # 移除batch维度
+    flat = token_ids.squeeze(0)
+    return tokenizer.decode(flat.tolist())
+```
+
+补充-unsqueeze示例：
+
+```python
+encoded = [15496, 11, 995]        # 假设是 "Hello, world" 的 token ID
+
+t = torch.tensor(encoded)
+print(t)         # tensor([15496,    11,   995])
+print(t.shape)   # torch.Size([3])
+
+encoded_tensor = t.unsqueeze(0)
+print(encoded_tensor)         # tensor([[15496,    11,   995]])
+print(encoded_tensor.shape)   # torch.Size([1, 3])
+```
+
+<br>
+
+#### 【测试用例-test0501_p119_text_to_token_transfer_util_module_main.py】
+
+```python
+import torch
+import tiktoken
+from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
+from src.chapter04.test0406_p112_gpt_model_generate_text_module import generate_text_simple
+from src.chapter05.test0501_p119_text_to_token_transfer_util_module import text_to_tokens_ids, token_ids_to_text
+
+# 文本到词元id转换的工具函数-测试案例
+print("\n\n===使用python字典指定gpt模型的配置")
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,
+    "context_length": 256,
+    "emb_dim": 768,
+    "n_heads": 12,
+    "n_layers": 12,
+    "drop_rate": 0.1,
+    "qkv_bias": False
+}
+
+# 实例化gpt模型（使用自定义GPT模型）
+torch.manual_seed(123)
+gpt_model = DiyGPTModel(GPT_CONFIG_124M)
+gpt_model.eval()
+
+# 使用文本到词元id转换的工具函数，生成文本
+start_context = "Every effort moves you"
+# 获取分词器
+tokenizer = tiktoken.get_encoding("gpt2")
+token_ids = generate_text_simple(
+    gpt_model=gpt_model,
+    index_array=text_to_tokens_ids(start_context, tokenizer),
+    max_new_tokens=10,
+    context_size=GPT_CONFIG_124M["context_length"]
+)
+print("token_ids = ", token_ids) 
+# token_ids =  tensor([[ 6109,  3626,  6100,   345, 34245,  5139]])
+print("词元转换为文本工具函数结果 = ", token_ids_to_text(token_ids, tokenizer))
+# 词元转换为文本工具函数结果 =  Every effort moves you rentingetic wasnم refres RexMeCHicular stren
+```
+
+【代码说明】
+
+显然，由于尚未经过训练，模型还无法生成连贯的文本。<font color=red>要定义什么是“连贯”或“高质量”的 文本，必须采用一种数值方法来评估生成的内容</font>。这种方法使得我们能够在整个训练过程中监测 和增强模型的性能。 
+
+- <font color=red>接下来，我们将计算生成的输出结果的损失函数大小</font>。这个损失值将作为训练进展和成功的 衡量标准。
+
+<br>
+
+### 【5.1.2】计算文本生成损失
+
+接下来，让我们探讨在训练过程中 <font color=red>通过计算文本生成损失 </font> 来对生成的文本质量进行数值评估 的技术。
+
+- 图 5-4 通过一个 5 步过程展示了从输入文本到大语言模型生成文本的整体流程。
+
+![image-20261223203657004](../study-note/pic/0504.png)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
