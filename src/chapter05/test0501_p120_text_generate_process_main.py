@@ -108,7 +108,7 @@ print("expect_targets.shape = ", expect_targets.shape)
 
 # 在批处理维度上把logits的维度进行展平（logits的3个维度转为2个维度，targets的2个维度转为1个维度）
 logits_flat_predict = logits.flatten(0, 1)
-targets_flat = expect_targets.flatten()
+targets_flat = expect_targets.flat
 print("logits_flat_predict.shape = ", logits_flat_predict.shape)
 print("targets_flat = ", targets_flat)
 print(" after logits.flatten(0, 1)， logits_flat_predict = ", logits_flat_predict)

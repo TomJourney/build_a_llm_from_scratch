@@ -4558,6 +4558,36 @@ print("期待的文本， expect_target_text = ", expect_target_text)
 # 预测的文本，predict_text =   Armed heNetflix
 # 期待的文本， expect_target_text =   effort moves you
 
+# ============ 打印logits张量与 expect_targets 张量的形状(logits有3个维度：批处理大小，词元数量，词汇表大小)
+# expect_targets 张量有2个维度： 批处理大小与词元数量
+print("logits = ", logits)
+print("logits.shape = ", logits.shape)
+print("expect_targets.shape = ", expect_targets.shape)
+# logits =  tensor([[[ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
+#          [-0.6109, -0.5167, -0.7613,  ...,  0.5450, -1.0319, -0.2175],
+#          [ 0.5707, -0.6459, -0.0701,  ...,  0.7419, -0.1806, -0.2217]],
+#
+#         [[-0.2968,  0.1949, -0.1649,  ..., -0.4867,  0.7218, -0.1714],
+#          [-0.8375,  0.0612, -0.4641,  ...,  0.2327, -0.3889, -0.0770],
+#          [ 0.5614,  0.6919,  0.8915,  ..., -0.9472,  1.2411, -0.2056]]])
+# logits.shape =  torch.Size([2, 3, 50257])
+# expect_targets.shape =  torch.Size([2, 3])
+
+
+# 在批处理维度上把logits的维度进行展平（logits的3个维度转为2个维度，targets的2个维度转为1个维度）
+logits_flat_predict = logits.flatten(0, 1)
+targets_flat = expect_targets.flat
+print("logits_flat_predict.shape = ", logits_flat_predict.shape)
+print("targets_flat = ", targets_flat)
+print(" after logits.flatten(0, 1)， logits_flat_predict = ", logits_flat_predict)
+# logits_flat_predict.shape =  torch.Size([6, 50257])
+# targets_flat =  tensor([ 3626,  6100,   345,  1107,   588, 11311])
+# after logits.flatten(0, 1)， logits_flat_predict =  tensor([[ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
+#         [-0.6109, -0.5167, -0.7613,  ...,  0.5450, -1.0319, -0.2175],
+#         [ 0.5707, -0.6459, -0.0701,  ...,  0.7419, -0.1806, -0.2217],
+#         [-0.2968,  0.1949, -0.1649,  ..., -0.4867,  0.7218, -0.1714],
+#         [-0.8375,  0.0612, -0.4641,  ...,  0.2327, -0.3889, -0.0770],
+#         [ 0.5614,  0.6919,  0.8915,  ..., -0.9472,  1.2411, -0.2056]])
 ```
 
 【代码说明】
@@ -4579,13 +4609,47 @@ print("期待的文本， expect_target_text = ", expect_target_text)
 
 ![image-20261223220501875](../study-note/pic/0506.png)
 
+对于两个输入文本中的每一个，可以使用以下代码打印与目标词元对应的初始 softmax 概率 分数。
 
+【test0501_p123_text_generate_process_main.py】
 
+```python
+print("===== 打印与目标词元对应的初始 softmax 概率 分数 ===== ")
+text_idx = 0
+target_probas_1 = probability_score[text_idx, [0, 1, 2], expect_targets[text_idx]]
+print("Text 1:", target_probas_1)
 
+text_idx = 1
+target_probas_2 = probability_score[text_idx, [0, 1, 2], expect_targets[text_idx]]
+print("Text 2:", target_probas_2)
 
+# Text 1: tensor([7.4541e-05, 3.1061e-05, 1.1563e-05])
+# Text 2: tensor([1.0337e-05, 5.6776e-05, 4.7559e-06])
 
+# ========== 关键点是后两个索引是一一配对的，而不是两两组合。假设 expect_targets[0] = [25, 7, 93]，那么：
+# probability_score[0, [0, 1, 2], [25, 7, 93]]
+# 等价于：
+# [
+#     probability_score[0, 0, 25],  # 位置0上，token 25 的概率
+#     probability_score[0, 1, 7],   # 位置1上，token 7 的概率
+#     probability_score[0, 2, 93],  # 位置2上，token 93 的概率
+# ]
+# 结果是一个形状为 (3,) 的一维张量，而不是 (3, 3)。
+```
 
+【代码说明】
 
+- 训练大语言模型的目标是最大化正确词元的可能性，这涉及增大其相对于其他词元的概率。通过 这种方式，可以确保大语言模型始终选择目标词元（实质上是句子中的下一个单词）作为它生成 的下一个词元。
+
+#### 【补充-反向传播】
+
+- <font color=red>如何最大化与目标词元对应的 softmax概率值呢？</font> 大致思路是，更新模型权重，以便模型 为我们想要生成的相应词元 ID 输出更高的值。
+- <font color=red>权重更新是通过一种称为反向传播的过程完成的</font>，这是训练深度神经网络的标准技术； 
+  - <font color=red>反向传播需要一个损失函数</font>，它会计算模型的预测输出（在这里是与目标词元 ID 对应的 概率）与实际期望输出之间的差异。这个损失函数衡量的是模型的预测与目标值之间的偏差。
+
+#### 【5.1.2.2】计算损失的步骤
+
+![image-20261224071938311](../study-note/pic/0507.png)
 
 
 
