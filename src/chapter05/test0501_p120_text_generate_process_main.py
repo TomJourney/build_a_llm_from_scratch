@@ -80,20 +80,21 @@ print("token_ids.shape = ", token_ids.shape)
 # token_ids.shape =  torch.Size([2, 3, 1])
 
 # 步骤5：把词元id转换回文本
-predict_text = token_ids_to_text(token_ids[0].flatten(), tokenizer)
+predict_token_ids = token_ids[0].flatten()
+predict_text = token_ids_to_text(predict_token_ids, tokenizer)
+print("predict_token_ids = ", predict_token_ids)
 print("预测的文本，predict_text = ", predict_text)
 expect_target_text = token_ids_to_text(expect_targets[0], tokenizer)
 print("期待的文本， expect_target_text = ", expect_target_text)
+# predict_token_ids =  tensor([16657,   339, 42826])
 # 预测的文本，predict_text =   Armed heNetflix
 # 期待的文本， expect_target_text =   effort moves you
 
-# 打印logits张量与targets张量的形状(logits有3个维度：批处理大小，词元数量，词汇表大小)
-# targets张量有2个维度： 批处理大小与词元数量
+# 打印logits张量与 expect_targets 张量的形状(logits有3个维度：批处理大小，词元数量，词汇表大小)
+# expect_targets 张量有2个维度： 批处理大小与词元数量
 print("logits = ", logits)
 print("logits.shape = ", logits.shape)
 print("expect_targets.shape = ", expect_targets.shape)
-# logits.shape =  torch.Size([2, 3, 50257])
-# expect_targets.shape =  torch.Size([2, 3])
 # logits =  tensor([[[ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
 #          [-0.6109, -0.5167, -0.7613,  ...,  0.5450, -1.0319, -0.2175],
 #          [ 0.5707, -0.6459, -0.0701,  ...,  0.7419, -0.1806, -0.2217]],
@@ -101,6 +102,9 @@ print("expect_targets.shape = ", expect_targets.shape)
 #         [[-0.2968,  0.1949, -0.1649,  ..., -0.4867,  0.7218, -0.1714],
 #          [-0.8375,  0.0612, -0.4641,  ...,  0.2327, -0.3889, -0.0770],
 #          [ 0.5614,  0.6919,  0.8915,  ..., -0.9472,  1.2411, -0.2056]]])
+# logits.shape =  torch.Size([2, 3, 50257])
+# expect_targets.shape =  torch.Size([2, 3])
+
 
 # 在批处理维度上把logits的维度进行展平（logits的3个维度转为2个维度，targets的2个维度转为1个维度）
 logits_flat_predict = logits.flatten(0, 1)

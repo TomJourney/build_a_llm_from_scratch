@@ -4364,15 +4364,27 @@ def text_to_tokens_ids(text, tokenizer):
     # 编码，词元化
     encoded = tokenizer.encode(text, allowed_special={'<|endoftext|>'})
     # 使用 .unsqueeze(0) 添加batch维度
-    # .unsqueeze(0)：在第 0 维插入一个大小为 1 的维度（如1维变2维，2维变3维）。
-    encoded_tensor = torch.tensor(encoded).unsqueeze(0)
-    return encoded_tensor
+    encoded_tensor = torch.tensor(encoded)
+    print("encoded_tensor = ", encoded_tensor)
+    unsqueeze_encoded_tensor = encoded_tensor.unsqueeze(0)
+    print("after .unsqueeze(0), unsqueeze_encoded_tensor = ", unsqueeze_encoded_tensor)
+    return unsqueeze_encoded_tensor
+
+# encoded_tensor =  tensor([6109, 3626, 6100,  345])
+# after .unsqueeze(0), unsqueeze_encoded_tensor =  tensor([[6109, 3626, 6100,  345]])
 
 # 词元id到文本转换的工具函数
 def token_ids_to_text(token_ids, tokenizer):
-    # 移除batch维度(如1维变2维，2维变3维)
+    # 移除batch维度
+    print("token_ids = ", token_ids)
     flat = token_ids.squeeze(0)
+    print("after token_ids.squeeze(0), flat = ", flat)
+    print("flat.tolist() = ", flat.tolist())
     return tokenizer.decode(flat.tolist())
+
+# token_ids =  tensor([16657,   339, 42826])
+# after token_ids.squeeze(0), flat =  tensor([16657,   339, 42826])
+# flat.tolist() =  [16657, 339, 42826]
 ```
 
 补充-unsqueeze示例：
@@ -4536,21 +4548,26 @@ print("token_ids.shape = ", token_ids.shape)
 # token_ids.shape =  torch.Size([2, 3, 1])
 
 # 步骤5：把词元id转换回文本
-predict_text = token_ids_to_text(token_ids[0].flatten(), tokenizer)
+predict_token_ids = token_ids[0].flatten()
+predict_text = token_ids_to_text(predict_token_ids, tokenizer)
+print("predict_token_ids = ", predict_token_ids)
 print("预测的文本，predict_text = ", predict_text)
 expect_target_text = token_ids_to_text(expect_targets[0], tokenizer)
 print("期待的文本， expect_target_text = ", expect_target_text)
+# predict_token_ids =  tensor([16657,   339, 42826])
 # 预测的文本，predict_text =   Armed heNetflix
 # 期待的文本， expect_target_text =   effort moves you
+
 ```
 
 【代码说明】
 
+- pytorch.flatten() 参见： [pytorch.flatten()函数](https://blog.csdn.net/PacosonSWJTU/article/details/172949660?spm=1011.2415.3001.5331)
 - 我们发现这些输出词元与我们希望模型生成的目标词元非常不同；<font color=red>模型生成的随机文本与目标文本不同的原因是它尚未经过训练</font>。
 
 #### 【5.1.2.1】基于损失指标评估模型生成文本的性能
 
-我们希望通过损失指标（参见图 5-5）来量化评估模型生成的文本的性能。这不仅有 助于衡量生成的文本的质量，同时也是实现训练函数的一个构建块，我们将使用它来更新模型的 权重，从而改善生成的文本。
+<font color=red>我们希望通过损失指标（参见图 5-5）来量化评估模型生成的文本的性能</font>。这不仅有 助于衡量生成的文本的质量，同时也是实现训练函数的一个构建块，我们将使用它来更新模型的 权重，从而改善生成的文本。
 
 ![image-20261223220250507](../study-note/pic/0505.png)
 

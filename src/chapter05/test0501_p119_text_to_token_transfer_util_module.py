@@ -11,6 +11,8 @@ def text_to_tokens_ids(text, tokenizer):
     print("after .unsqueeze(0), unsqueeze_encoded_tensor = ", unsqueeze_encoded_tensor)
     return unsqueeze_encoded_tensor
 
+# encoded_tensor =  tensor([6109, 3626, 6100,  345])
+# after .unsqueeze(0), unsqueeze_encoded_tensor =  tensor([[6109, 3626, 6100,  345]])
 
 # 词元id到文本转换的工具函数
 def token_ids_to_text(token_ids, tokenizer):
