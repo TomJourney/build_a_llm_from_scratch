@@ -1,6 +1,5 @@
 import tiktoken
 import torch
-from numpy.f2py.crackfortran import expectbegin
 
 from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
 from src.chapter05.test0501_p119_text_to_token_transfer_util_module import token_ids_to_text
@@ -25,13 +24,19 @@ diy_gpt_model.eval()
 tokenizer = tiktoken.get_encoding("gpt2")
 
 # 文本生成过程-测试案例
-inputs = torch.tensor([[16833, 3626, 6100],  # every effort moves
-                       [40, 1107, 588]  # I really like
-                       ])
+inputs = torch.tensor(
+    [
+        [16833, 3626, 6100],  # every effort moves
+        [40, 1107, 588]  # I really like
+    ]
+)
 # 与输入匹配，targets是我们期待生成的词元id
-expect_targets = torch.tensor([[3626, 6100, 345],  # effort moves you
-                               [1107, 588, 11311]  # really like chocolate
-                               ])
+expect_targets = torch.tensor(
+    [
+        [3626, 6100, 345],  # effort moves you
+        [1107, 588, 11311]  # really like chocolate
+    ]
+)
 
 # 步骤1：为2个输入示例计算logits向量（logits表示词汇表中每个词元的概率分布的向量）
 with torch.no_grad():
@@ -77,25 +82,40 @@ print("token_ids.shape = ", token_ids.shape)
 # 步骤5：把词元id转换回文本
 predict_text = token_ids_to_text(token_ids[0].flatten(), tokenizer)
 print("预测的文本，predict_text = ", predict_text)
-target_text = token_ids_to_text(expect_targets[0], tokenizer)
-print("原始的文本， target_text = ", target_text)
+expect_target_text = token_ids_to_text(expect_targets[0], tokenizer)
+print("期待的文本， expect_target_text = ", expect_target_text)
 # 预测的文本，predict_text =   Armed heNetflix
-# 原始的文本， target_text =   effort moves you
+# 期待的文本， expect_target_text =   effort moves you
 
 # 打印logits张量与targets张量的形状(logits有3个维度：批处理大小，词元数量，词汇表大小)
 # targets张量有2个维度： 批处理大小与词元数量
+print("logits = ", logits)
 print("logits.shape = ", logits.shape)
-print("targets.shape = ", expect_targets.shape)
+print("expect_targets.shape = ", expect_targets.shape)
 # logits.shape =  torch.Size([2, 3, 50257])
-# targets.shape =  torch.Size([2, 3])
+# expect_targets.shape =  torch.Size([2, 3])
+# logits =  tensor([[[ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
+#          [-0.6109, -0.5167, -0.7613,  ...,  0.5450, -1.0319, -0.2175],
+#          [ 0.5707, -0.6459, -0.0701,  ...,  0.7419, -0.1806, -0.2217]],
+#
+#         [[-0.2968,  0.1949, -0.1649,  ..., -0.4867,  0.7218, -0.1714],
+#          [-0.8375,  0.0612, -0.4641,  ...,  0.2327, -0.3889, -0.0770],
+#          [ 0.5614,  0.6919,  0.8915,  ..., -0.9472,  1.2411, -0.2056]]])
 
 # 在批处理维度上把logits的维度进行展平（logits的3个维度转为2个维度，targets的2个维度转为1个维度）
 logits_flat_predict = logits.flatten(0, 1)
 targets_flat = expect_targets.flatten()
 print("logits_flat_predict.shape = ", logits_flat_predict.shape)
-print("targets_flat.shape = ", targets_flat.shape)
+print("targets_flat = ", targets_flat)
+print(" after logits.flatten(0, 1)， logits_flat_predict = ", logits_flat_predict)
 # logits_flat_predict.shape =  torch.Size([6, 50257])
-# targets_flat.shape =  torch.Size([6])
+# targets_flat =  tensor([ 3626,  6100,   345,  1107,   588, 11311])
+# after logits.flatten(0, 1)， logits_flat_predict =  tensor([[ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
+#         [-0.6109, -0.5167, -0.7613,  ...,  0.5450, -1.0319, -0.2175],
+#         [ 0.5707, -0.6459, -0.0701,  ...,  0.7419, -0.1806, -0.2217],
+#         [-0.2968,  0.1949, -0.1649,  ..., -0.4867,  0.7218, -0.1714],
+#         [-0.8375,  0.0612, -0.4641,  ...,  0.2327, -0.3889, -0.0770],
+#         [ 0.5614,  0.6919,  0.8915,  ..., -0.9472,  1.2411, -0.2056]])
 
 print("\n=== 使用torch.cross_entropy函数计算交叉熵损失")
 cross_entropy_loss = torch.nn.functional.cross_entropy(logits_flat_predict, targets_flat)

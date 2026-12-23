@@ -4364,13 +4364,13 @@ def text_to_tokens_ids(text, tokenizer):
     # 编码，词元化
     encoded = tokenizer.encode(text, allowed_special={'<|endoftext|>'})
     # 使用 .unsqueeze(0) 添加batch维度
-    # .unsqueeze(0)：在第 0 维插入一个大小为 1 的维度。
+    # .unsqueeze(0)：在第 0 维插入一个大小为 1 的维度（如1维变2维，2维变3维）。
     encoded_tensor = torch.tensor(encoded).unsqueeze(0)
     return encoded_tensor
 
 # 词元id到文本转换的工具函数
 def token_ids_to_text(token_ids, tokenizer):
-    # 移除batch维度
+    # 移除batch维度(如1维变2维，2维变3维)
     flat = token_ids.squeeze(0)
     return tokenizer.decode(flat.tolist())
 ```
@@ -4449,7 +4449,100 @@ print("词元转换为文本工具函数结果 = ", token_ids_to_text(token_ids,
 
 ![image-20261223203657004](../study-note/pic/0504.png)
 
+图 5-4 概述了文本生成过程。为了简化展示，图 5-4 仅显示了一个文本示例（"every effort moves"）。图5-4的文本生成步骤的代码实现如下。
 
+【文本生成步骤实现-test0501_p120_text_generate_process_main.py】
+
+```python
+import tiktoken
+import torch
+
+from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
+from src.chapter05.test0501_p119_text_to_token_transfer_util_module import token_ids_to_text
+
+print("\n\n===使用python字典指定gpt模型的配置")
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,
+    "context_length": 256,
+    "emb_dim": 768,
+    "n_heads": 12,
+    "n_layers": 12,
+    "drop_rate": 0.1,
+    "qkv_bias": False
+}
+
+# 实例化gpt模型（使用自定义GPT模型）
+torch.manual_seed(123)
+diy_gpt_model = DiyGPTModel(GPT_CONFIG_124M)
+diy_gpt_model.eval()
+
+# 获取分词器
+tokenizer = tiktoken.get_encoding("gpt2")
+
+# 文本生成过程-测试案例
+inputs = torch.tensor(
+    [
+        [16833, 3626, 6100],  # every effort moves
+        [40, 1107, 588]  # I really like
+    ]
+)
+# 与输入匹配，targets是我们期待生成的词元id
+expect_targets = torch.tensor(
+    [
+        [3626, 6100, 345],  # effort moves you
+        [1107, 588, 11311]  # really like chocolate
+    ]
+)
+
+# 步骤1：为2个输入示例计算logits向量（logits表示词汇表中每个词元的概率分布的向量）
+with torch.no_grad():
+    logits = diy_gpt_model(inputs)
+# 步骤2： 计算每个词元的概率
+probability_score = torch.softmax(logits, dim=-1)
+print("probability_score.shape = ", probability_score.shape)
+print("probability_score = ", probability_score)
+# probability_score.shape =  torch.Size([2, 3, 50257])
+# probability_score =  tensor(
+# [
+#   [
+#       [1.8849e-05, 1.5172e-05, 1.1687e-05,  ..., 2.2409e-05, 6.9776e-06, 1.8776e-05],
+#          [9.1569e-06, 1.0062e-05, 7.8786e-06,  ..., 2.9090e-05, 6.0103e-06, 1.3571e-05],
+#          [2.9877e-05, 8.8507e-06, 1.5741e-05,  ..., 3.5456e-05, 1.4094e-05, 1.3526e-05]
+#   ],
+#   [
+#        [1.2561e-05, 2.0537e-05, 1.4332e-05,  ..., 1.0389e-05, 3.4784e-05, 1.4239e-05],
+#        [7.2731e-06, 1.7864e-05, 1.0565e-05,  ..., 2.1206e-05, 1.1390e-05, 1.5559e-05],
+#        [2.9496e-05, 3.3605e-05, 4.1029e-05,  ..., 6.5249e-06, 5.8203e-05, 1.3698e-05]
+#    ]
+#])
+
+# 步骤3+步骤4： 使用argmax函数计算概率值最高的索引位置(索引位置就是token的id)
+token_ids = torch.argmax(probability_score, dim=-1, keepdim=True)
+print("token_ids = ", token_ids)
+print("token_ids.shape = ", token_ids.shape)
+# token_ids =  tensor(
+# [
+#   [
+#       [16657],
+#       [  339],
+#       [42826]
+#    ],
+#    [
+#       [49906],
+#       [29669],
+#       [41751]
+#    ]
+#])
+# token_ids.shape =  torch.Size([2, 3, 1])
+
+# 步骤5：把词元id转换回文本
+predict_text = token_ids_to_text(token_ids[0].flatten(), tokenizer)
+print("预测的文本，predict_text = ", predict_text)
+expect_target_text = token_ids_to_text(expect_targets[0], tokenizer)
+print("期待的文本， expect_target_text = ", expect_target_text)
+# 预测的文本，predict_text =   Armed heNetflix
+# 期待的文本， expect_target_text =   effort moves you
+```
 
 
 
