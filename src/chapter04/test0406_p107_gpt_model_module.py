@@ -3,7 +3,7 @@ import torch.nn as nn
 from src.chapter04.test0405_p103_transformer_block_module import TransformerBlock
 from src.chapter04.test0402_p90_layer_norm_module import LayerNorm
 
-# GPT 模型架构的实现
+# GPT模型架构的实现
 class DiyGPTModel(nn.Module):
     def __init__(self, cfg):
         super().__init__()
@@ -34,6 +34,7 @@ class DiyGPTModel(nn.Module):
         # 计算位置嵌入
         # device的设置允许我们在CPU或GPU上训练模型，具体取决于输入数据所在设备
         # sequence_length 是单句子词元个数
+        # 生成位置嵌入： 为单句子每个tokenId生成嵌入向量
         position_embs = self.position_emb(
             torch.arange(sequence_length, device=batch_inputs.device)
         )
