@@ -4405,6 +4405,8 @@ print(encoded_tensor)         # tensor([[15496,    11,   995]])
 print(encoded_tensor.shape)   # torch.Size([1, 3])
 ```
 
+pytorch#unsqueeze() 与 pytorch#squeeze() ，参见： [pytorch.unsqueeze(0)解缩与squeeze压缩](https://blog.csdn.net/PacosonSWJTU/article/details/172949678)
+
 <br>
 
 #### 【测试用例-test0501_p119_text_to_token_transfer_util_module_main.py】
@@ -4444,7 +4446,8 @@ token_ids = generate_text_simple(
     context_size=GPT_CONFIG_124M["context_length"]
 )
 print("token_ids = ", token_ids) 
-# token_ids =  tensor([[ 6109,  3626,  6100,   345, 34245,  5139]])
+# token_ids =  tensor([[ 6109,  3626,  6100,   345, 34245,  5139,  2492, 25405, 17434, 17853,
+#           5308,  3398, 13174, 43071]])
 print("词元转换为文本工具函数结果 = ", token_ids_to_text(token_ids, tokenizer))
 # 词元转换为文本工具函数结果 =  Every effort moves you rentingetic wasnم refres RexMeCHicular stren
 ```
