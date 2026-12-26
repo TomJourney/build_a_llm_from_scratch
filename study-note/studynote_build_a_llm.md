@@ -4168,7 +4168,7 @@ def generate_text_simple(gpt_model, index_array, max_new_tokens, context_size):
 
         # torch.no_grad() 表示不计算梯度,因为这里只是推理,不是训练,可以省内存、提速。
         # 输出 logits 的形状是 (batch, context_size, vocab_size)=(2,1024,50276),即输入中每个位置对下一个词元的打分(覆盖整个词表)。
-        # logits表示词汇表里面各个 token对目标词元(下一个词元)的注意力分数；后面通常再过 softmax 转为概率，用来选下一个 token。
+        # logits表示词汇表每个token对上下文向量（原始输入，或原始输入+预测的第1个词元，或原始输入+预测的第1个词元+第2个词元+..）的注意力分数；后面通常再过 softmax 转为概率，用来选择词汇表中概率最大的词元作为预测的下一个 token。
         with torch.no_grad():
             logits = gpt_model(sub_input_index_array)
 
@@ -4192,7 +4192,11 @@ def generate_text_simple(gpt_model, index_array, max_new_tokens, context_size):
 
 ```
 
-【代码解说】https://blog.csdn.net/PacosonSWJTU/article/details/172794027?spm=1011.2415.3001.5331
+【代码解说】
+
+- https://blog.csdn.net/PacosonSWJTU/article/details/172794027?spm=1011.2415.3001.5331
+- generate_text_simple方法，我们使用 softmax 函数将 logits 转换为概率分布， 并通过 torch.argmax 确定最大值的位置，<font color=red>这一过程被称为贪心解码</font>。
+  - 关于贪心解码介绍，参见 [GPT模型中的贪心解码](https://blog.csdn.net/PacosonSWJTU/article/details/173083482)
 
 图 4-18 进一步展示了如何通过 generate_text_simple 函数逐步生成一个词元 ID 并将其 附加到上下文中的过程。（每次迭代的词元 ID 生成过程已在图 4-17 中详细描述。）我们通过迭代 的方式生成了词元 ID。
 
@@ -4349,7 +4353,7 @@ def generate_text_simple(gpt_model, index_array, max_new_tokens, context_size):
 图 5-3 展示了<font color=red>使用 GPT 模型的三步文本生成过程</font>：
 
 - 首先，分词器将输入文本转换为一系列词 元 ID（参见第 2 章）；
-- 然后，模型接收这些词元 ID 并生成相应的 logits，这些 logits 是表示词汇 表中每个词元的概率分布的向量（参见第 4 章）；
+- 然后，模型接收这些词元 ID 并生成相应的 logits，这些 logits（未归一化分数，或原始分数） 是表示词汇 表中每个词元的概率分布的向量（参见第 4 章）；
 - 最后，这些 logits 被转换回词元 ID，分词器会 将其解码为人类可读的文本，这样就完成了从文本输入到文本输出的循环。
 
 ![image-20261223202014044](../study-note/pic/0503.png)
@@ -4436,7 +4440,7 @@ tokenizer = tiktoken.get_encoding("gpt2")
 token_ids = generate_text_simple(
     gpt_model=gpt_model,
     index_array=text_to_tokens_ids(start_context, tokenizer),
-    max_new_tokens=10,
+    max_new_tokens=10, # 生成的最大词元个数
     context_size=GPT_CONFIG_124M["context_length"]
 )
 print("token_ids = ", token_ids) 
@@ -4639,6 +4643,7 @@ print("Text 2:", target_probas_2)
 
 【代码说明】
 
+- **批量按索引取值**参见：[批量按索引取值](https://blog.csdn.net/PacosonSWJTU/article/details/172975277)
 - 训练大语言模型的目标是最大化正确词元的可能性，这涉及增大其相对于其他词元的概率。通过 这种方式，可以确保大语言模型始终选择目标词元（实质上是句子中的下一个单词）作为它生成 的下一个词元。
 
 #### 【补充-反向传播】
