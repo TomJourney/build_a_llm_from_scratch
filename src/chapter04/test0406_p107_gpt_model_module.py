@@ -26,12 +26,14 @@ class DiyGPTModel(nn.Module):
     # 前向传播
     def forward(self, batch_inputs):
         batch_size, sequence_length = batch_inputs.shape
+        # 输入的批量句子，转为嵌入向量
         token_embs = self.token_emb(batch_inputs)
         print("batch_inputs.shape", token_embs.shape)
         print("batch_inputs", batch_inputs)
 
         # 计算位置嵌入
         # device的设置允许我们在CPU或GPU上训练模型，具体取决于输入数据所在设备
+        # sequence_length 是单句子词元个数
         position_embs = self.position_emb(
             torch.arange(sequence_length, device=batch_inputs.device)
         )
