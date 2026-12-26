@@ -7,10 +7,13 @@ from src.chapter04.test0402_p90_layer_norm_module import LayerNorm
 class DiyGPTModel(nn.Module):
     def __init__(self, cfg):
         super().__init__()
+        # 词汇表嵌入层，每个词元对应一个行嵌入向量
         self.token_emb = nn.Embedding(cfg["vocab_size"], cfg["emb_dim"]) # shape=(50257, 768)
 
+        # 上下文词元嵌入层（或单句子嵌入层），每个位置对应一个行嵌入向量
         # context_length 表示单样本（或单句子）的词元数
         self.position_emb = nn.Embedding(cfg["context_length"], cfg["emb_dim"]) # shape=(1024, 768)
+        # 随机失活嵌入层或dropout层
         self.dropout_emb = nn.Dropout(cfg["drop_rate"])
 
         # Transformer块的顺序栈，其层数与cfg指定的层数相同

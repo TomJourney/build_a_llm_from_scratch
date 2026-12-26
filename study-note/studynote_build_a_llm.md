@@ -4353,7 +4353,9 @@ def generate_text_simple(gpt_model, index_array, max_new_tokens, context_size):
 图 5-3 展示了<font color=red>使用 GPT 模型的三步文本生成过程</font>：
 
 - 首先，分词器将输入文本转换为一系列词 元 ID（参见第 2 章）；
-- 然后，模型接收这些词元 ID 并生成相应的 logits，这些 logits（未归一化分数，或原始分数） 是表示词汇 表中每个词元的概率分布的向量（参见第 4 章）；
+- 然后，模型接收这些词元 ID 并生成相应的 logits，<font color=red>这些 logits（未归一化分数，或原始分数） 是表示词汇 表中每个词元的概率分布的向量（参见第 4 章）</font>；
+  - <font color=red>即 logits表示 词汇表每个词元对前文的注意力分数或原始分数；GPT模型把分数最大的词元作为前文的下一个预测词元（贪心解码），并把预测词元追加到前文末尾作为下一次预测的前文，以此迭代直到预测足够数量的词元；</font>
+
 - 最后，这些 logits 被转换回词元 ID，分词器会 将其解码为人类可读的文本，这样就完成了从文本输入到文本输出的循环。
 
 ![image-20261223202014044](../study-note/pic/0503.png)
@@ -4367,7 +4369,7 @@ import torch
 def text_to_tokens_ids(text, tokenizer):
     # 编码，词元化
     encoded = tokenizer.encode(text, allowed_special={'<|endoftext|>'})
-    # 使用 .unsqueeze(0) 添加batch维度
+    # 使用 .unsqueeze(0) 添加batch维度（新增维度）如 shape=[1,2,3] => [[1,2,3]]
     encoded_tensor = torch.tensor(encoded)
     print("encoded_tensor = ", encoded_tensor)
     unsqueeze_encoded_tensor = encoded_tensor.unsqueeze(0)
@@ -4379,7 +4381,7 @@ def text_to_tokens_ids(text, tokenizer):
 
 # 词元id到文本转换的工具函数
 def token_ids_to_text(token_ids, tokenizer):
-    # 移除batch维度
+    # 移除batch维度（删除维度） 如 shape=[[1,2,3]] => [1,2,3]
     print("token_ids = ", token_ids)
     flat = token_ids.squeeze(0)
     print("after token_ids.squeeze(0), flat = ", flat)
@@ -4406,6 +4408,8 @@ print(encoded_tensor.shape)   # torch.Size([1, 3])
 ```
 
 pytorch#unsqueeze() 与 pytorch#squeeze() ，参见： [pytorch.unsqueeze(0)解缩与squeeze压缩](https://blog.csdn.net/PacosonSWJTU/article/details/172949678)
+
+pytorch.tensor.tolist()方法-方法名全小写： [pytorch.tensor.tolist()方法-方法名全小写](https://blog.csdn.net/PacosonSWJTU/article/details/173128824)
 
 <br>
 
@@ -4513,10 +4517,10 @@ expect_targets = torch.tensor(
     ]
 )
 
-# 步骤1：为2个输入示例计算logits向量（logits表示词汇表中每个词元的概率分布的向量）
+# 步骤1：为2个输入示例计算logits向量（logits表示非归一化分数或原始分数，由词汇表每个token与上下文向量计算得到每个token的注意力分数）
 with torch.no_grad():
     logits = diy_gpt_model(inputs)
-# 步骤2： 计算每个词元的概率
+# 步骤2： 计算每个词元对上下文向量的注意力分数概率
 probability_score = torch.softmax(logits, dim=-1)
 print("probability_score.shape = ", probability_score.shape)
 print("probability_score = ", probability_score)
@@ -4567,7 +4571,7 @@ print("期待的文本， expect_target_text = ", expect_target_text)
 
 # ============ 打印logits张量与 expect_targets 张量的形状(logits有3个维度：批处理大小，词元数量，词汇表大小)
 # expect_targets 张量有2个维度： 批处理大小与词元数量
-print("logits = ", logits)
+print("logits = ", logits) # logits指词汇表每个词元对上下文向量(输入句子)的注意力分数
 print("logits.shape = ", logits.shape)
 print("expect_targets.shape = ", expect_targets.shape)
 # logits =  tensor([[[ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
@@ -4608,7 +4612,7 @@ print(" after logits.flatten(0, 1)， logits_flat_predict = ", logits_flat_predi
 
 ![image-20261223220250507](../study-note/pic/0505.png)
 
-<font color=red>如图 5-5 所示，文本评估过程的一部分是衡量生成词元与正确预测（目标）之间的偏差程度</font>。 我们稍后实现的训练函数将使用这些信息来调整模型权重，以生成更接近（或理想情况下更匹配） 目标文本的文本。
+<font color=red>如图 5-5 所示，文本评估过程的一部分是衡量生成词元与正确预测（期望目标）之间的偏差程度</font>。 我们稍后实现的训练函数将使用这些信息来调整模型权重，以生成更接近（或理想情况下更匹配） 目标文本的文本。
 
 <br>
 
@@ -4616,12 +4620,12 @@ print(" after logits.flatten(0, 1)， logits_flat_predict = ", logits_flat_predi
 
 ![image-20261223220501875](../study-note/pic/0506.png)
 
-对于两个输入文本中的每一个，可以使用以下代码打印与目标词元对应的初始 softmax 概率 分数。
+对于两个输入文本中的每一个，可以使用以下代码打印与期望目标词元对应的初始 softmax 概率 分数。
 
 【test0501_p123_text_generate_process_main.py】
 
 ```python
-print("===== 打印与目标词元对应的初始 softmax 概率 分数 ===== ")
+print("===== 打印与期望目标词元对应的初始 softmax 概率 分数 ===== ")
 text_idx = 0
 target_probas_1 = probability_score[text_idx, [0, 1, 2], expect_targets[text_idx]]
 print("Text 1:", target_probas_1)
@@ -4647,7 +4651,7 @@ print("Text 2:", target_probas_2)
 【代码说明】
 
 - **批量按索引取值**参见：[批量按索引取值](https://blog.csdn.net/PacosonSWJTU/article/details/172975277)
-- 训练大语言模型的目标是最大化正确词元的可能性，这涉及增大其相对于其他词元的概率。通过 这种方式，可以确保大语言模型始终选择目标词元（实质上是句子中的下一个单词）作为它生成 的下一个词元。
+- <font color=red>训练大语言模型的目标是最大化正确词元的可能性，这涉及增大其相对于其他词元的概率 </font>。通过 这种方式，可以确保大语言模型始终选择目标词元（实质上是句子中的下一个单词）作为它生成 的下一个词元。
 
 #### 【补充-反向传播】
 

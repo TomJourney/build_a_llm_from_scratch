@@ -53,6 +53,7 @@ predict_text = token_ids_to_text(predict_token_ids, tokenizer)
 expect_target_text = token_ids_to_text(expect_targets[0], tokenizer)
 
 print("===== 打印与目标词元对应的初始 softmax 概率 分数 ===== ")
+print("probability_score = ", probability_score)
 text_idx = 0
 target_probas_1 = probability_score[text_idx, [0, 1, 2], expect_targets[text_idx]]
 print("Text 1:", target_probas_1)
@@ -61,6 +62,19 @@ text_idx = 1
 target_probas_2 = probability_score[text_idx, [0, 1, 2], expect_targets[text_idx]]
 print("Text 2:", target_probas_2)
 
+# probability_score =  tensor([[[1.8849e-05, 1.5172e-05, 1.1687e-05,  ..., 2.2409e-05,
+#           6.9776e-06, 1.8776e-05],
+#          [9.1569e-06, 1.0062e-05, 7.8786e-06,  ..., 2.9090e-05,
+#           6.0103e-06, 1.3571e-05],
+#          [2.9877e-05, 8.8507e-06, 1.5741e-05,  ..., 3.5456e-05,
+#           1.4094e-05, 1.3526e-05]],
+#
+#         [[1.2561e-05, 2.0537e-05, 1.4332e-05,  ..., 1.0389e-05,
+#           3.4784e-05, 1.4239e-05],
+#          [7.2731e-06, 1.7864e-05, 1.0565e-05,  ..., 2.1206e-05,
+#           1.1390e-05, 1.5559e-05],
+#          [2.9496e-05, 3.3605e-05, 4.1029e-05,  ..., 6.5249e-06,
+#           5.8203e-05, 1.3698e-05]]])
 # Text 1: tensor([7.4541e-05, 3.1061e-05, 1.1563e-05])
 # Text 2: tensor([1.0337e-05, 5.6776e-05, 4.7559e-06])
 
