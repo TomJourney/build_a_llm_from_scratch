@@ -36,10 +36,10 @@ def train_model_simple(diy_gpt_model, train_loader, validate_loader, optimizer, 
 
     for epoch in range(num_epochs):
         diy_gpt_model.train()
-        for input_batch, target_batch in train_loader:
+        for input_batch, expect_target_batch in train_loader:
             # 重置上一个批次迭代中的损失梯度
             optimizer.zero_grad()
-            loss = compute_loss_batch(input_batch, target_batch, diy_gpt_model, device)
+            loss = compute_loss_batch(input_batch, expect_target_batch, diy_gpt_model, device)
 
             # 计算损失梯度
             loss.backward()
