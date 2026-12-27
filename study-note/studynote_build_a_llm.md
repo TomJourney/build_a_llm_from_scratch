@@ -5122,13 +5122,249 @@ print("validate_loss = ", validate_loss)
 
 ![image-20261227201425246](../study-note/pic/0511.png)
 
-#### 【大模型训练8个步骤的代码实现-test0502_p133_train_model_module.py】
+### 【5.2.2】大模型训练8个步骤的代码实现
 
+代码参见：  test0502_p133_train_model_module.py
 
+#### 【5.2.2.1】预训练大模型的主函数
 
+【test0502_p133_train_model_module.py】
 
+```python
+# 预训练大模型的主函数
+# diy_gpt_model 要训练的模型
+# train_loader / validate_loader    训练集和验证集加载器，按批次提供数据
+# optimizer 优化器（如 AdamW），负责更新权重
+# device    在 CPU 还是 GPU 上计算
+# num_epochs    把训练集完整学几遍-训练轮次
+# eval_frequency    每训练多少步评估一次
+# eval_iter 评估时抽取多少个批次来算平均损失
+# start_context 生成示例文本时用的开头
+# tokenizer 分词器： 文字与 token ID 之间的转换器
+def train_model_simple(diy_gpt_model, train_loader, validate_loader, optimizer, device, num_epochs, eval_frequency,
+                       eval_iter, start_context, tokenizer):
+    # 定义训练集损失，验证集损失， 可见的token数组
+    train_losses, validate_losses, track_tokens_seen = [], [], []
+    # 可见的 token 个数
+    tokens_seen, global_step = 0, -1
 
+    # 步骤1： 遍历训练轮次
+    # 两层循环：外层是轮次（epoch），内层是批次（batch）
+    # 外层循环
+    for epoch in range(num_epochs):
+        diy_gpt_model.train()
+        # 步骤2： 在每个训练轮次中遍历批次
+        # 内层循环
+        # input_batch 是输入，expect_target_batch是期望输出，通常是输入向后错一位,也就是让模型在每个位置预测下一个 token。例如：
+        # 输入：今天天气
+        # 目标：天天气很
+        for input_batch, expect_target_batch in train_loader:
+            # 步骤3：重置上一个批次迭代中的损失梯度； 清空旧梯度（PyTorch 默认会累加）
+            optimizer.zero_grad()
+            # 步骤4： 计算当前批次的损失；即前向传播，算出预测有多不准
+            loss = compute_loss_batch(input_batch, expect_target_batch, diy_gpt_model, device)
+            # 步骤5：反向传播（计算损失梯度），算出每个参数的梯度
+            loss.backward()
+            # 步骤6： 使用损失梯度更新模型权重；即按梯度调整参数
+            optimizer.step()
+            tokens_seen += input_batch.numel()
+            global_step += 1
 
+            # 步骤7（可选）：打印训练集和验证集损失； 即定期评估：每隔 eval_frequency 步，分别计算训练集和验证集的损失并打印。
+            if global_step % eval_frequency == 0:
+                # 计算训练集与验证集损失，评估模型性能
+                train_loss, validate_loss = evaluate_model(diy_gpt_model, train_loader, validate_loader, device, eval_iter)
+                train_losses.append(train_loss)
+                validate_losses.append(validate_loss)
+                track_tokens_seen.append(tokens_seen)
+                print(f"轮次Ep {epoch + 1} (step {global_step:06d}) :"
+                      f"train_loss = {train_loss:.3f}, "
+                      f"validate_loss = {validate_loss:.3f}")
+        # 步骤8（可选）：生成文本样本用于可视化； 即每轮结束生成一段文本：直观地看模型写得有没有进步。
+        generate_and_print_sample(diy_gpt_model, tokenizer, device, start_context)
+    return train_losses, validate_losses, track_tokens_seen
+
+# 【1】怎么看训练结果
+# 两个损失都在下降：模型在正常学习。
+# 训练损失下降，验证损失停滞或上升：出现了过拟合，模型在死记训练数据。
+
+# 【2】一个容易踩的坑
+# model.train() 只在每轮开头调用一次。评估和生成文本时通常会切换到 model.eval()（关闭 dropout），
+# 所以请检查 evaluate_model 结束前有没有调用 model.train() 切回来。如果没有，本轮剩下的批次就会在 dropout 关闭的状态下训练。
+```
+
+#### 【5.2.2.2】模型评估（打印训练集与验证集损失）
+
+```python
+# 这是评估函数：暂停训练，测一下模型当前在训练集和验证集上的损失。它相当于“模拟考试”，只打分，不更新参数。
+def evaluate_model(diy_gpt_model, train_loader, validate_loader, device, eval_iter):
+    # 切换到评估模式：关闭 dropout。dropout 在训练时会随机丢弃一部分神经元，评估时如果开着，同样的数据每次算出的结果会不一样。
+    diy_gpt_model.eval()
+
+    # 关闭梯度跟踪：评估不需要反向传播，不记录梯度可以省内存、提速度。
+    with torch.no_grad():
+        # compute_loss_loader 从数据加载器里取若干批次，算出平均损失。
+        # num_batches=eval_iter 表示只取 eval_iter 个批次来估算，不必跑完整个数据集。
+        train_loss = compute_loss_loader(train_loader, diy_gpt_model, device, num_batches=eval_iter)
+        validate_loss = compute_loss_loader(validate_loader, diy_gpt_model, device, num_batches=eval_iter)
+    # 切回训练模式： 评估完会恢复 dropout，后续训练不受影响。
+    diy_gpt_model.train()
+    return train_loss, validate_loss
+```
+
+#### 【5.2.2.3】生成文本样本用于可视化
+
+生成文本样本用于可视化； 即每轮结束生成一段文本：直观地看模型写得有没有进步。
+
+```python
+# 生成文本并打印样本
+def generate_and_print_sample(diy_gpt_model, tokenizer, device, start_context):
+    # 切换到评估模式，关闭 dropout。
+    diy_gpt_model.eval()
+    # 读取模型一次最多能看多少个 token。位置嵌入矩阵的形状是[context_size, emb_dim]，所以第 0 维就是上下文长度。
+    context_size = diy_gpt_model.position_emb.weight.shape[0]
+    # 把开头文字转成 token  ID，并移到模型所在的设备（CPU 或 GPU）。
+    encoded = text_to_tokens_ids(start_context, tokenizer).to(device)
+    # 在不记录梯度的情况下续写 50 个新token。
+    with torch.no_grad():
+        token_ids = generate_text_simple(gpt_model=diy_gpt_model, index_array=encoded, max_new_tokens=50,
+                                         context_size=context_size)
+    # 把 tokenID 转回文字，换行替换成空格，让输出保持在一行。
+    decoded_text = token_ids_to_text(token_ids, tokenizer)
+    print("decoded_text = ", decoded_text.replace("\n", " "))
+    # 切回训练模式。
+    diy_gpt_model.train()
+```
+
+【代码解说】
+
+- <font color=red>evaluate_model 函数提供了模型训练进度的数值估计</font>；  对应于图 5-11 中的第(7)步。它会在每次模型更新后打印训练集和验 证集的损失，以便我们可以评估训练是否改善了模型性能。具体而言，evaluate_model 函数在 计算训练集和验证集的损失时会确保模型处于评估模式，同时会禁用梯度跟踪和 Dropou；
+- <font color=red>generate_and_print_sample 文本 函数提供了由模型生成的具体文本样本，以评估其在训练期间的能力</font>;
+  - 用来跟踪模型在训练过程中是否有所改进。具体而言，generate_and_print_sample 函数 以文本片段（start_context）作为输入，先将其转换为词元 ID，然后将其提供给大语言模型， 最后使用我们之前使用的 generate_text_simple 函数生成一个文本样本；
+
+#### 【5.2.2.4】AdamW优化器 
+
+<font color=red>Adam 优化器是训练深度神经网络的一种常见选择。</font>然而，我们的训练循环中选择了 AdamW 优化器。AdamW 是 Adam 的一个变体，它改进了权重衰减方法，旨在通过对较大的 权重进行惩罚来最小化模型复杂性并防止过拟合。这种调整使得 AdamW 能够实现更有效的 正则化和更好的泛化能力。因此，在大语言模型的训练中经常使用 AdamW。
+
+<br>
+
+#### 【5.2.2.5】验证预训练大模型的主函数 
+
+让我们通过使用之前定义的 AdamW优化器和 train_model_simple 函数，对一个 GPTModel 实例进行 10 轮的训练，来看看这一切是如何运作的：
+
+【test0502_p133_train_model_module_main.py】
+
+```python
+from pathlib import Path
+
+import tiktoken
+import torch
+
+from src.chapter02.test0206_p35_dataloader import create_data_loader_v1
+from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
+from src.chapter05.test0502_p133_train_model_module import train_model_simple
+from src.utils import BusiIoUtils
+
+# 读取verdict小说
+print("\n\n=== 读取verdict小说")
+with open(Path(BusiIoUtils.get_root_dir(), "..", "file", "the-verdict.txt")) as f:
+    raw_text = f.read()
+
+# 把数据分为训练集与测试集，并使用第2章的数据加载器来准备大模型训练所需的批次数据
+train_ratio = 0.9
+split_index = int(train_ratio * len(raw_text))
+train_data = raw_text[:split_index]
+test_data = raw_text[split_index:]
+
+print("\n\n===使用python字典指定gpt模型的配置")
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,
+    "context_length": 256,
+    "emb_dim": 768,
+    "n_heads": 12,
+    "n_layers": 12,
+    "drop_rate": 0.1,
+    "qkv_bias": False
+}
+
+# 使用AdamW优化器和train_model_simple函数对 DiyGPTModel进行10次训练
+
+# 创建数据加载器
+torch.manual_seed(123)
+train_data_loader = create_data_loader_v1(train_data,
+                                          batch_size=2,
+                                          max_length=GPT_CONFIG_124M["context_length"],
+                                          stride=GPT_CONFIG_124M["context_length"],
+                                          drop_last=True,
+                                          shuffle=True,
+                                          num_workers=0)
+test_data_loader = create_data_loader_v1(test_data,
+                                         batch_size=2,
+                                         max_length=GPT_CONFIG_124M["context_length"],
+                                         stride=GPT_CONFIG_124M["context_length"],
+                                         drop_last=False,
+                                         shuffle=False,
+                                         num_workers=0)
+
+# 实例化gpt模型（使用自定义GPT模型）
+torch.manual_seed(123)
+# 获取分词器
+tokenizer = tiktoken.get_encoding("gpt2")
+# 创建自定义gpt模型实例
+diy_gpt_model = DiyGPTModel(GPT_CONFIG_124M)
+# 获取设备
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+diy_gpt_model.to(device)
+
+# 使用AdamW优化器和train_model_simple函数，对模型实例diy_gpt_model进行10轮训练
+# .parameters()方法返回模型的所有可训练权重参数
+optimizer = torch.optim.AdamW(
+    diy_gpt_model.parameters(), lr=0.0004, weight_decay=0.1)
+num_epochs = 10
+
+# 训练模型
+train_losses, validate_losses, tokens_seen = train_model_simple(
+    diy_gpt_model, train_data_loader, test_data_loader, optimizer, device, num_epochs, eval_frequency=5, eval_iter=5,
+    start_context="Every effort moves you", tokenizer=tokenizer
+)
+# Ep 1 (step 000000) :train_loss = 9.781, validate_loss = 9.933
+# Ep 1 (step 000005) :train_loss = 8.111, validate_loss = 8.339
+# decoded_text =  Every effort moves you,,,,,,,,,,,,.
+# Ep 2 (step 000010) :train_loss = 6.661, validate_loss = 7.048
+# Ep 2 (step 000015) :train_loss = 5.961, validate_loss = 6.616
+# decoded_text =  Every effort moves you, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and, and,, and, and,
+# Ep 3 (step 000020) :train_loss = 5.726, validate_loss = 6.600
+# Ep 3 (step 000025) :train_loss = 5.201, validate_loss = 6.348
+# decoded_text =  Every effort moves you, and I had been.
+# Ep 4 (step 000030) :train_loss = 4.417, validate_loss = 6.278
+# Ep 4 (step 000035) :train_loss = 4.069, validate_loss = 6.226
+# decoded_text =  Every effort moves you know the                          "I he had the donkey and I had the and I had the donkey and down the room, I had
+# Ep 5 (step 000040) :train_loss = 3.732, validate_loss = 6.160
+# decoded_text =  Every effort moves you know it was not that the picture--I had the fact by the last I had been--his, and in the            "Oh, and he said, and down the room, and in
+# Ep 6 (step 000045) :train_loss = 2.850, validate_loss = 6.179
+# Ep 6 (step 000050) :train_loss = 2.427, validate_loss = 6.141
+# decoded_text =  Every effort moves you know," was one of the picture. The--I had a little of a little: "Yes, and in fact, and in the picture was, and I had been at my elbow and as his pictures, and down the room, I had
+# Ep 7 (step 000055) :train_loss = 2.104, validate_loss = 6.134
+# Ep 7 (step 000060) :train_loss = 1.882, validate_loss = 6.233
+# decoded_text =  Every effort moves you know," was one of the picture for nothing--I told Mrs.  "I was no--as! The women had been, in the moment--as Jack himself, as once one had been the donkey, and were, and in his
+# Ep 8 (step 000065) :train_loss = 1.320, validate_loss = 6.238
+# Ep 8 (step 000070) :train_loss = 0.985, validate_loss = 6.242
+# decoded_text =  Every effort moves you know," was one of the axioms he had been the tips of a self-confident moustache, I felt to see a smile behind his close grayish beard--as if he had the donkey. "strongest," as his
+# Ep 9 (step 000075) :train_loss = 0.717, validate_loss = 6.293
+# Ep 9 (step 000080) :train_loss = 0.541, validate_loss = 6.393
+# decoded_text =  Every effort moves you?"  "Yes--quite insensible to the irony. She wanted him vindicated--and by me!"  He laughed again, and threw back the window-curtains, I had the donkey. "There were days when I
+# Ep 10 (step 000085) :train_loss = 0.391, validate_loss = 6.452
+# decoded_text =  Every effort moves you know," was one of the axioms he laid down across the Sevres and silver of an exquisitely appointed luncheon-table, when, on a later day, I had again run over from Monte Carlo; and Mrs. Gis
+```
+
+【代码解说】
+
+- 如你所见，训练集损失有了显著的改善，从 9.781 的初始值收敛到了 0.391。模型的语言能力 得到了相当大的提升。
+- 与训练集损失类似，验证集损失在训练过程中从较高值（9.933）开始逐渐降低。然而，它 永远不会像训练集损失那样变得很小，在第 10 轮之后其值为 6.452。
+
+#### 【5.2.2.6】比对训练集和验证集的损失
+
+在更详细地讨论验证集损失之前，让我们创建一张简单的图表，将训练集和验证集的损失并 列显示。 
 
 
 
