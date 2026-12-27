@@ -4911,7 +4911,218 @@ print("交叉熵损失, cross_entropy_loss = ", cross_entropy_loss)
 
 <br>
 
+---
+
 ### 【5.1.3】计算训练集和验证集的损失
+
+<font color=red>首先，需要准备用于训练大语言模型的训练数据集和验证数据集。</font>  然后，如图 5-8 的突出显 示部分所示，我们将计算训练集和验证集的交叉熵，这是模型训练过程中的重要组成部分。
+
+![image-20261227171646825](../study-note/pic/0508.png)
+
+为了计算训练数据集和验证数据集上的损失，<font color=red>我们使用了一个非常小的文本数据集，即 Edith Wharton 的短篇小说 The Verdict（第 2 章中使用过）</font>。
+
+使用如此小的数据集，即使没有高端的 GPU，也可以在几分 钟内在标准笔记本电脑上执行代码示例，这将有利于教学。
+
+【补充-预训练大语言模型的代价】
+
+- 为了使项目规模更具体，可以考虑训练参数量为 70 亿的 Llama 2 模型，这是一个相对流 行且公开可用的大语言模型。该模型预训练时处理了 2万亿个词元，在昂贵的 A100 GPU上训 练了 184 320 GPU 小时。在撰写本书时，在 AWS 上运行一个 8×A100 云服务器的成本约为每 小时 30 美元。粗略估计，这样一个大语言模型的总训练成本约为 690 000 美元（计算方法为 184 320 小时除以 8，然后乘以 30）。
+
+【加载了短篇小说 The Verdict-test0501_p127_compute_train_test_loss_module_main.py】
+
+```python
+# 加载了短篇小说 The Verdict
+print("\n\n=== 读取verdict小说")
+with open(Path(BusiIoUtils.get_root_dir(), "..", "file", "the-verdict.txt")) as f:
+    raw_text = f.read()
+
+total_characters = len(raw_text)
+total_token = len(tokenizer.encode(raw_text))
+print("总字符个数, total_characters = ", total_characters)
+print("总词元个数, total_token = ", total_token)
+# 总字符个数, total_characters =  20479
+# 总词元个数, total_token =  5145
+```
+
+<br>
+
+#### 【5.1.3.1】 加载划分训练集与验证集 
+
+<font color=red>接下来，我们将数据集分成训练集和验证集</font>，并使用第 2 章中的数据加载器来准备大语言模 型训练所需的批次数据。这个过程在图 5-9 中进行了可视化展示。
+
+![image-20261227182421622](../study-note/pic/0509.png)
+
+【注意】
+
+- <font color=red>为了简化操作并提高效率，我们使用以大小相似的块呈现的训练数据来训练模型。</font> 然而，在实践中，使用不同长度的输入来训练大语言模型也是有益的，因为这有助于大语 言模型在使用中更好地概括不同类型的输入。
+
+【代码-test0501_p127_compute_train_test_loss_module_main.py】划分训练集与验证集
+
+```python
+# 把数据分为训练集与验证集，并使用第2章的数据加载器来准备大模型训练所需的批次数据
+train_ratio = 0.90
+split_index = int(train_ratio * len(raw_text))
+train_data = raw_text[:split_index]
+validate_data = raw_text[split_index:]
+print("train_data.__len__() = ", train_data.__len__())
+print("validate_data.__len__() = ", validate_data.__len__())
+# train_data.__len__() =  18431
+# validate_data.__len__() =  2048
+```
+
+【代码-利用训练集与验证集创建相应的数据加载器-test0501_p127_compute_train_test_loss_module_main.py】
+
+```python
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,
+    "context_length": 256,
+    "emb_dim": 768,
+    "n_heads": 12,
+    "n_layers": 12,
+    "drop_rate": 0.1,
+    "qkv_bias": False
+}
+
+# 创建数据加载器
+torch.manual_seed(123)
+train_data_loader = create_data_loader_v1(train_data,
+                                          batch_size=2,
+                                          max_length=GPT_CONFIG_124M["context_length"],
+                                          stride=GPT_CONFIG_124M["context_length"],
+                                          drop_last=True,
+                                          shuffle=True,
+                                          num_workers=0)
+validate_data_loader = create_data_loader_v1(validate_data,
+                                             batch_size=2,
+                                             max_length=GPT_CONFIG_124M["context_length"],
+                                             stride=GPT_CONFIG_124M["context_length"],
+                                             drop_last=False,
+                                             shuffle=False,
+                                             num_workers=0)
+print("\n=== train_data_loader-训练集数据加载器 ")
+for i, (x, y) in enumerate(train_data_loader, start=1):
+    print(f"训练集，第{i}批： x.shape = {x.shape}, y.shape = {y.shape}")
+# 训练集，第1批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第2批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第3批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第4批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第5批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第6批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第7批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第8批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第9批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+
+print("\n=== validate_data_loader-验证集数据加载器 ")
+for i, (x, y) in enumerate(validate_data_loader, start=1):
+    print(f"验证集，第{i}批： x.shape = {x.shape}, y.shape = {y.shape}")
+# 验证集，第1批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+```
+
+根据上面的代码输出，我们有 9 个训练集批次，其中每个批次包含两个样本，每个样本包含 256 个词元。由于我们仅将 10%的数据用于验证，因此只有一个包含两个输入示例的验证批次。
+
+- 正如预期的那样，输入数据（x）和目标数据（y）具有相同的形状（批次大小×每个批次中的词元数）， 因为 expect_targets(期望目标) 是将输入向后移动一个位置得到的，正如第 2 章中所述。
+
+<br>
+
+#### 【5.1.3.2】计算训练集与验证集损失的函数-compute_loss_batch()
+
+1)实现一个工具函数，用于<font color=red>计算通过训练集加载器和验证集加载器返回的给定批次（单批次）的交叉熵损失</font>。
+
+【test0501_p127_compute_train_test_loss_module.py】
+
+```python
+# 计算训练集加载器与验证集加载器返回的给定批次的交叉熵损失函数
+# input_batch： 训练集批次
+# expect_target_batch： 验证集，期望目标词元
+def compute_loss_batch(single_input_batch, single_expect_batch, diy_gpt_model, device):
+    # to(device) 可以把输入数据转移到GPU上
+    single_input_batch = single_input_batch.to(device)
+    single_expect_batch = single_expect_batch.to(device)
+    logits = diy_gpt_model(single_input_batch)
+
+    # 计算注意力分数logits 与 展开的期望目标词元的交叉熵损失
+    cross_entropy_loss = torch.nn.functional.cross_entropy(
+        logits.flatten(0, 1), single_expect_batch.flatten()
+    )
+    return cross_entropy_loss
+```
+
+2)基于compute_loss_batch()实现计算训练集与验证集损失的函数（<font color=red>即计算训练集所有批次与验证集所有批次的交叉熵损失</font>）
+
+```python
+# 交叉熵损失计算加载器
+# data_loader, 数据加载器
+# diy_gpt_model， gpt模型
+# device， 设备，如cpu，还是GPU
+# num_batches，训练集或验证集的批次个数
+def compute_loss_loader(data_loader, diy_gpt_model, device, num_batches=None):
+    total_loss = 0
+    if len(data_loader) == 0:
+        return float("nan")
+    elif num_batches is None:
+        num_batches = len(data_loader)
+    else:
+        num_batches = min(num_batches, len(data_loader))
+
+    # 遍历整个训练集与验证集的所有批次
+    for i, (input_batch, expect_target_batch) in enumerate(data_loader):
+        if i < num_batches:
+            loss = compute_loss_batch(input_batch, expect_target_batch, diy_gpt_model, device)
+            # 累加每个批次的损失
+            total_loss += loss.item()
+        else:
+            break
+    # 计算损失均值          
+    return total_loss / num_batches
+```
+
+【测试用例-测试compute_loss_loader()】
+
+```python
+# 实例化gpt模型（使用自定义GPT模型）
+torch.manual_seed(123)
+diy_gpt_model = DiyGPTModel(GPT_CONFIG_124M)
+diy_gpt_model.eval()
+
+# 使用交叉熵损失计算加载器，计算训练集与验证集间的交叉熵损失
+print("\n\n=== 使用交叉熵损失计算加载器，计算训练集与验证集间的交叉熵损失")
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+diy_gpt_model.to(device)
+with torch.no_grad():
+    train_loss = compute_loss_loader(train_data_loader, diy_gpt_model, device)
+    validate_loss = compute_loss_loader(validate_data_loader, diy_gpt_model, device)
+print("train_loss = ", train_loss)
+print("validate_loss = ", validate_loss)
+# train_loss =  10.987583584255642
+# validate_loss =  10.981106758117676
+
+# 这个损失值就是我们的目标函数，我们训练模型的目的是使得该目标函数值最小
+```
+
+【代码解说】
+
+- 由于模型尚未经过训练，因此损失值相对较高。相比之下，如果模型学会按照训练集和验证集中 词元的出现顺序生成下一个词元，那么损失将接近于 0。
+
+ <font color=red>现在我们有了一种衡量生成文本质量的方法，我们将训练大语言模型以减少这种损失，使其 在生成文本方面变得更好</font>，如图 5-10 所示。
+
+![image-20261227195821595](../study-note/pic/0510.png)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

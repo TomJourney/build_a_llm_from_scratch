@@ -12,7 +12,7 @@ from src.utils import BusiIoUtils
 # 获取分词器
 tokenizer = tiktoken.get_encoding("gpt2")
 
-# 读取verdict小说
+# 加载了短篇小说 The Verdict
 print("\n\n=== 读取verdict小说")
 with open(Path(BusiIoUtils.get_root_dir(), "..", "file", "the-verdict.txt")) as f:
     raw_text = f.read()
@@ -29,6 +29,10 @@ train_ratio = 0.90
 split_index = int(train_ratio * len(raw_text))
 train_data = raw_text[:split_index]
 validate_data = raw_text[split_index:]
+print("train_data.__len__() = ", train_data.__len__())
+print("validate_data.__len__() = ", validate_data.__len__())
+# train_data.__len__() =  18431
+# validate_data.__len__() =  2048
 
 print("\n\n===使用python字典指定gpt模型的配置")
 GPT_CONFIG_124M = {
@@ -57,24 +61,23 @@ validate_data_loader = create_data_loader_v1(validate_data,
                                              drop_last=False,
                                              shuffle=False,
                                              num_workers=0)
-print("\n===train_data_loader = ")
-for x, y in train_data_loader:
-    print(x.shape, y.shape)
-# ===train_data_loader =  （训练集有9个批次，每个批次2个样本，每个样本256个词元）
-# torch.Size([2, 256]) torch.Size([2, 256])
-# torch.Size([2, 256]) torch.Size([2, 256])
-# torch.Size([2, 256]) torch.Size([2, 256])
-# torch.Size([2, 256]) torch.Size([2, 256])
-# torch.Size([2, 256]) torch.Size([2, 256])
-# torch.Size([2, 256]) torch.Size([2, 256])
-# torch.Size([2, 256]) torch.Size([2, 256])
-# torch.Size([2, 256]) torch.Size([2, 256])
-# torch.Size([2, 256]) torch.Size([2, 256])
+print("\n=== train_data_loader-训练集数据加载器 ")
+for i, (x, y) in enumerate(train_data_loader, start=1):
+    print(f"训练集，第{i}批： x.shape = {x.shape}, y.shape = {y.shape}")
+# 训练集，第1批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第2批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第3批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第4批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第5批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第6批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第7批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第8批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
+# 训练集，第9批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
 
-print("\n===validate_data_loader = ")
-for x, y in validate_data_loader:
-    print(x.shape, y.shape)
-# torch.Size([2, 256]) torch.Size([2, 256]) （验证集有1个批次，每个批次2个样本，每个样本256个词元）
+print("\n=== validate_data_loader-验证集数据加载器 ")
+for i, (x, y) in enumerate(validate_data_loader, start=1):
+    print(f"验证集，第{i}批： x.shape = {x.shape}, y.shape = {y.shape}")
+# 验证集，第1批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
 
 # 实例化gpt模型（使用自定义GPT模型）
 torch.manual_seed(123)
