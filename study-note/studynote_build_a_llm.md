@@ -4677,7 +4677,14 @@ print("Text 2:", target_probas_2)
 
 ![image-20261224071938311](../study-note/pic/0507.png)
 
+- 步骤1-计算logits：计算词汇表每个词元对上下文向量的注意力分数或相似性分数 ，记为logits;
+- 步骤2-计算概率：通过 pytorch.softmax层归一化把相似性分数转为概率分布（每个词元对上下文向量的概率），记为 probabilities；
+- 步骤3-计算期望目标概率：根据期望词元id(expect_target_ids) 从 probabilities 找出对应期望目标概率，记为 expect_target_probabilities； 
+- 步骤4-计算期望目标概率的对数（对数概率,log probability）：通过 pytorch.log() 计算期望目标概率的对数，记为 expect_target_log_probalibity；
+- 步骤5-计算对数概率均值：通过 pytorch.mean() 计算对数概率的均值，记为 expect_target_log_probability_mean；
+- 步骤6-计算对数概率均值的负值：expect_target_log_probability_mean_minus；
 
+补充： 计算对数概率的意义，参见 [GPT模型评估的损失指标-对数概率](https://blog.csdn.net/PacosonSWJTU/article/details/173150433)
 
 
 
