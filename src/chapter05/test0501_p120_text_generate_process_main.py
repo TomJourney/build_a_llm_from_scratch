@@ -3,7 +3,7 @@ import torch
 
 from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
 from src.chapter05.test0501_p119_text_to_token_transfer_util_module import token_ids_to_text
-from src.chapter05.test0501_p123_text_generate_process_main import predict_text
+from src.chapter05.test0501_p123_manual_compute_cross_entropy import predict_text
 
 print("\n\n===使用python字典指定gpt模型的配置")
 GPT_CONFIG_124M = {

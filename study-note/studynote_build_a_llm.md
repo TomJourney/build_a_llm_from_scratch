@@ -4677,18 +4677,104 @@ print("Text 2:", target_probas_2)
 
 ![image-20261224071938311](../study-note/pic/0507.png)
 
+
+
 - 步骤1-计算logits：计算词汇表每个词元对上下文向量的注意力分数或相似性分数 ，记为logits;
-- 步骤2-计算概率：通过 pytorch.softmax层归一化把相似性分数转为概率分布（每个词元对上下文向量的概率），记为 probabilities；
-- 步骤3-计算期望目标概率：根据期望词元id(expect_target_ids) 从 probabilities 找出对应期望目标概率，记为 expect_target_probabilities； 
+- 步骤2-计算概率：通过 pytorch.softmax层归一化把相似性分数转为概率分布（每个词元对上下文向量的概率），记为 probability_score；
+- 步骤3-计算期望目标概率：根据期望词元id(expect_target_ids) 从 probability_score 找出对应期望目标概率，记为 expect_target_probability； 
 - 步骤4-计算期望目标概率的对数（对数概率,log probability）：通过 pytorch.log() 计算期望目标概率的对数，记为 expect_target_log_probalibity；
 - 步骤5-计算对数概率均值：通过 pytorch.mean() 计算对数概率的均值，记为 expect_target_log_probability_mean；
-- 步骤6-计算负平均对数概率，即对数概率均值的负值：因为概率小于1，其对数小于0，为负数；为便于计算和理解，对对数概率（或其均值）取负得到正值， 记为expect_target_log_probability_mean_minus；（<font color=red>负平均对数概率就是需要计算的损失（即模型生成文本的性能评估指标）</font>）
+- 步骤6-计算负平均对数概率，即对数概率均值的负值：因为概率小于1，其对数小于0，为负数；为便于计算和理解，对对数概率（或其均值）取负得到正值， 记为 neg_avg_log_probas；（<font color=red>负平均对数概率就是需要计算的损失（即模型生成文本的性能评估指标）</font>）
 
 补充： 计算对数概率的意义（<font color=red> 在数学优化中，使用概率分数的对数比直接处理分数更容易操作。 </font>），详情参见 [GPT模型评估的损失指标-对数概率](https://blog.csdn.net/PacosonSWJTU/article/details/173150433)
 
+补充： pytorch.flatten()函数，参见 [ pytorch.flatten()函数](https://blog.csdn.net/PacosonSWJTU/article/details/172949660)
+
 <br>
 
-补充： pytorch.flatten()函数，参见 [ pytorch.flatten()函数](https://blog.csdn.net/PacosonSWJTU/article/details/172949660)
+##### 【上述6步计算负平均对数概率的代码实现-test0501_p123_manual_compute_cross_entropy.py】
+
+```python
+import tiktoken
+import torch
+
+from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
+from src.chapter05.test0501_p119_text_to_token_transfer_util_module import token_ids_to_text
+
+print("\n\n===使用python字典指定gpt模型的配置")
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,
+    "context_length": 256,
+    "emb_dim": 768,
+    "n_heads": 12,
+    "n_layers": 12,
+    "drop_rate": 0.1,
+    "qkv_bias": False
+}
+
+# 实例化gpt模型（使用自定义GPT模型）
+torch.manual_seed(123)
+diy_gpt_model = DiyGPTModel(GPT_CONFIG_124M)
+diy_gpt_model.eval()
+
+# 获取分词器
+tokenizer = tiktoken.get_encoding("gpt2")
+
+# 文本生成过程-测试案例
+inputs = torch.tensor(
+    [
+        [16833, 3626, 6100],  # every effort moves
+        [40, 1107, 588]  # I really like
+    ]
+)
+# 与输入匹配，targets是我们期待生成的词元id
+expect_target_ids = torch.tensor(
+    [
+        [3626, 6100, 345],  # effort moves you
+        [1107, 588, 11311]  # really like chocolate
+    ]
+)
+
+# 步骤1-计算logits：计算词汇表每个词元对上下文向量的注意力分数或相似性分数 ，记为logits
+with torch.no_grad():
+    logits = diy_gpt_model(inputs)
+
+# 步骤2-计算概率：通过 pytorch.softmax层归一化把相似性分数转为概率分布（每个词元对上下文向量的概率），记为 probability_score
+probability_score = torch.softmax(logits, dim=-1)
+
+# 步骤3-计算期望目标概率：根据期望词元id(expect_target_ids) 从 probability_score 找出对应期望目标概率，记为 expect_target_probability
+print("probability_score = ", probability_score)
+text_idx = 0
+expect_target_probas_1 = probability_score[text_idx, [0, 1, 2], expect_target_ids[text_idx]]
+print("expect_target_probas_1 = ", expect_target_probas_1)
+# expect_target_probas_1 =  tensor([7.4541e-05, 3.1061e-05, 1.1563e-05])
+
+text_idx = 1
+expect_target_probas_2 = probability_score[text_idx, [0, 1, 2], expect_target_ids[text_idx]]
+print("expect_target_probas_2 = ", expect_target_probas_2)
+# expect_target_probas_2 = tensor([1.0337e-05, 5.6776e-05, 4.7559e-06])
+
+# 步骤4-计算期望目标概率的对数（对数概率,log probability）：通过 pytorch.log() 计算期望目标概率的对数，记为 expect_target_log_probalibity；
+expect_log_probas = torch.log(torch.cat((expect_target_probas_1, expect_target_probas_2)))
+print("expect_log_probas = ", expect_log_probas)
+# expect_log_probas =  tensor([ -9.5042, -10.3796, -11.3677, -11.4798,  -9.7764, -12.2561])
+
+# 步骤5-计算对数概率均值：通过 pytorch.mean() 计算对数概率的均值，记为 expect_target_log_probability_mean；
+expect_target_log_probability_mean = torch.mean(expect_log_probas)
+print("expect_target_log_probability_mean = ", expect_target_log_probability_mean)
+# expect_target_log_probability_mean =  tensor(-10.7940)
+
+# 步骤6-计算负平均对数概率，即对数概率均值的负值：因为概率小于1，其对数小于0，为负数；为便于计算和理解，对对数概率（或其均值）取负得到正值，
+# 记为 neg_avg_log_probas；负平均对数概率就是需要计算的损失（即模型生成文本的性能评估指标）
+neg_avg_log_probas = expect_target_log_probability_mean * -1
+print("neg_avg_log_probas = ", neg_avg_log_probas)
+# neg_avg_log_probas =  tensor(10.7940)
+```
+
+【代码解说】
+
+- <font color=red>neg_avg_log_probas-负平均对数概率，就是需要计算的损失（即模型生成文本的性能评估指标）</font>，上述是通过手工来一步步计算的；
+- 计算负平均对数概率：有更简单的方法，即使用 <font color=red>torch.nn.functional.cross_entropy函数</font> 来计算，即计算交叉熵损失；如下。
 
 <br>
 
@@ -4698,39 +4784,92 @@ print("Text 2:", target_probas_2)
 
 #### 【5.1.2.4】交叉熵损失
 
-在深度学习中，将  对数概率均值 这个负值转换为 负平均对数概率(正值)  的术语称为 <font color=red>交叉熵损失</font>。PyTorch 在这里派上了用场，因为它有一个内置的 cross_entropy 函数，该函数 可以为我们处理图 5-7 中的所有步骤。
+在深度学习中，将  对数概率均值 这个负值转换为 负平均对数概率(正值)  的过程称为 <font color=red>交叉熵损失</font>。PyTorch 在这里派上了用场，因为它有一个内置的 cross_entropy 函数，该函数 可以为我们处理图 5-7 中的所有步骤。
 
 <font color=red>交叉熵损失定义：</font> 
 
 - 在机器学习和深度学习中，交叉熵损失是一种常用的度量方式，用于衡量两个概率分布 之间的差异——通常是标签（在这里是数据集中的词元）的真实分布和模型生成的预测分布 （例如，由大语言模型生成的词元概率）之间的差异。
 - 在机器学习的背景下，特别是在像 PyTorch 这样的框架中，交叉熵函数可以对离散的结 果进行度量，类似于给定模型生成的词元概率时目标词元的负平均对数概率。因此，<font color=red>在实践 中，“交叉熵”和“负平均对数概率”这两个术语是相关的，且经常可以互换使用</font>。
 
-【代码1：一步步计算交叉熵损失函数】
-
-【代码2： 使用 torch.nn.functional.cross_entropy计算交叉熵损失-test0501_p125_pytorch_compute_cross_entropy_main.py】
+【使用 torch.nn.functional.cross_entropy计算交叉熵损失-test0501_p125_pytorch_compute_cross_entropy_main.py】
 
 ```python
-# logits =  tensor(
+import tiktoken
+import torch
+
+from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
+
+print("\n\n===使用python字典指定gpt模型的配置")
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,
+    "context_length": 256,
+    "emb_dim": 768,
+    "n_heads": 12,
+    "n_layers": 12,
+    "drop_rate": 0.1,
+    "qkv_bias": False
+}
+
+# 实例化gpt模型（使用自定义GPT模型）
+torch.manual_seed(123)
+diy_gpt_model = DiyGPTModel(GPT_CONFIG_124M)
+diy_gpt_model.eval()
+
+# 获取分词器
+tokenizer = tiktoken.get_encoding("gpt2")
+
+# 文本生成过程-测试案例
+inputs = torch.tensor(
+    [
+        [16833, 3626, 6100],  # every effort moves
+        [40, 1107, 588]  # I really like
+    ]
+)
+# 与输入匹配，targets是我们期待生成的词元id
+expect_token_ids = torch.tensor(
+    [
+        [3626, 6100, 345],  # effort moves you
+        [1107, 588, 11311]  # really like chocolate
+    ]
+)
+
+# 步骤1：为2个输入示例计算logits向量
+# logits： 表示非归一化分数或原始分数，由词汇表每个token与上下文向量计算得到每个token对上下文向量的注意力分数或相似性；
+with torch.no_grad():
+    logits = diy_gpt_model(inputs)
+
+# 打印logits张量与 expect_text 张量的形状(logits有3个维度：批处理大小，词元数量，词汇表大小)
+# expect_token_ids 张量有2个维度： 批处理大小与词元数量
+print("flatten()之前，logits = ", logits)
+print("flatten()之前，logits.shape = ", logits.shape)
+print("----------------------------------------")
+print("flatten()之前，expect_token_ids.shape = ", expect_token_ids.shape)
+print("flatten()之前，expect_token_ids = ", expect_token_ids)
+# flatten()之前，logits =  tensor(
 # [
 #   [
 #       [ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
 #       [-0.6109, -0.5167, -0.7613,  ...,  0.5450, -1.0319, -0.2175],
 #       [ 0.5707, -0.6459, -0.0701,  ...,  0.7419, -0.1806, -0.2217]
-#   ],
-#   [
+#    ],
+#    [
 #       [-0.2968,  0.1949, -0.1649,  ..., -0.4867,  0.7218, -0.1714],
 #       [-0.8375,  0.0612, -0.4641,  ...,  0.2327, -0.3889, -0.0770],
 #       [ 0.5614,  0.6919,  0.8915,  ..., -0.9472,  1.2411, -0.2056]
-#   ]
+#    ]
 #])
-# logits.shape =  torch.Size([2, 3, 50257])
-# expect_token_ids.shape =  torch.Size([2, 3])
-# expect_token_ids =  tensor([[ 3626,  6100,   345],
-#         [ 1107,   588, 11311]])
+# flatten()之前，logits.shape =  torch.Size([2, 3, 50257])
+# ----------------------------------------
+# flatten()之前，expect_token_ids.shape =  torch.Size([2, 3])
+# flatten()之前，expect_token_ids =  tensor(
+# [
+#   [ 3626,  6100,   345],
+#   [ 1107,   588, 11311]
+#])
 
-
-print("\n===== 在批处理维度上把logits的维度进行展平（logits的3个维度转为2个维度） =====")
-# logits.flatten(0, 1)：把第 0 维到第 1 维合并成一维，词表维保持不变。 (batch_size, seq_len, vocab_size) → (batch_size × seq_len, vocab_size)
+print("\n===== 在批处理维度上把logits的维度进行展平 =====")
+# logits.flatten(0, 1)：把第 0 维到第 1 维合并成一维，词表维保持不变。
+# (batch_size, seq_len, vocab_size) → (batch_size × seq_len, vocab_size)
 logits_flat_predict = logits.flatten(0, 1)
 print("logits_flat_predict.shape = ", logits_flat_predict.shape)
 print(" after logits.flatten(0, 1)， logits_flat_predict = ", logits_flat_predict)
@@ -4748,14 +4887,31 @@ print(" after logits.flatten(0, 1)， logits_flat_predict = ", logits_flat_predi
 # expect_target_token_ids 的2个维度转为1个维度
 # expect_token_ids.flatten()：不带参数，把所有维度压成一维。(batch_size, seq_len) → (batch_size × seq_len,)
 flat_expect_target_token_ids = expect_token_ids.flatten()
+print("flat_expect_target_token_ids.shape = ", flat_expect_target_token_ids.shape)
 print("flat_expect_target_token_ids = ", flat_expect_target_token_ids)
+# flat_expect_target_token_ids.shape =  torch.Size([6])
 # flat_expect_target_token_ids =  tensor([ 3626,  6100,   345,  1107,   588, 11311])
 
 print("\n=== 使用torch.cross_entropy函数计算交叉熵损失")
 cross_entropy_loss = torch.nn.functional.cross_entropy(logits_flat_predict, flat_expect_target_token_ids)
 print("交叉熵损失, cross_entropy_loss = ", cross_entropy_loss)
 # 交叉熵损失, cross_entropy_loss =  tensor(10.7940)
+
 ```
+
+<br>
+
+#### 【5.1.2.5】困惑度介绍
+
+<font color=red>困惑度通常与交叉熵损失一起用来评估模型在诸如语言建模等任务中的性能。</font> 它可以提 供一种更易解释的方式来理解模型在预测序列中的下一个词元时的不确定性。
+
+- 困惑度可以衡量模型预测的概率分布与数据集中实际词汇分布的匹配程度。与损失类 似，较低的困惑度表明模型的预测更接近实际分布。 
+- 困惑度可以通过 perplexity = torch.exp(loss)计算得出，在先前计算的损失上应 用该公式会得到 tensor(48725.8203)。 
+- <font color=red>困惑度通常被认为比原始损失值更易于解释</font>，因为它表示模型在每一步中对于有效词汇 量的不确定性。在给定的示例中，这意味着模型不确定在词汇表的 48 725 个词元中应该生成 哪个来作为下一个词元。
+
+<br>
+
+### 【5.1.3】计算训练集和验证集的损失
 
 
 
