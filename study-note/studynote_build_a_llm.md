@@ -4682,11 +4682,80 @@ print("Text 2:", target_probas_2)
 - 步骤3-计算期望目标概率：根据期望词元id(expect_target_ids) 从 probabilities 找出对应期望目标概率，记为 expect_target_probabilities； 
 - 步骤4-计算期望目标概率的对数（对数概率,log probability）：通过 pytorch.log() 计算期望目标概率的对数，记为 expect_target_log_probalibity；
 - 步骤5-计算对数概率均值：通过 pytorch.mean() 计算对数概率的均值，记为 expect_target_log_probability_mean；
-- 步骤6-计算对数概率均值的负值：expect_target_log_probability_mean_minus；
+- 步骤6-计算负平均对数概率，即对数概率均值的负值：因为概率小于1，其对数小于0，为负数；为便于计算和理解，对对数概率（或其均值）取负得到正值， 记为expect_target_log_probability_mean_minus；（<font color=red>负平均对数概率就是需要计算的损失（即模型生成文本的性能评估指标）</font>）
 
-补充： 计算对数概率的意义，参见 [GPT模型评估的损失指标-对数概率](https://blog.csdn.net/PacosonSWJTU/article/details/173150433)
+补充： 计算对数概率的意义（<font color=red> 在数学优化中，使用概率分数的对数比直接处理分数更容易操作。 </font>），详情参见 [GPT模型评估的损失指标-对数概率](https://blog.csdn.net/PacosonSWJTU/article/details/173150433)
+
+<br>
+
+补充： pytorch.flatten()函数，参见 [ pytorch.flatten()函数](https://blog.csdn.net/PacosonSWJTU/article/details/172949660)
+
+<br>
+
+#### 【5.1.2.3】我们的目标
+
+<font color=red>我们的目标</font>： 通过在训练过程中更新模型的权重，使平均对数概率尽可能接近 0。然而，在深度 学习中，通常的做法不是将平均对数概率升至 0，<font color=red>而是将负平均对数概率降至 0</font>。
+
+#### 【5.1.2.4】交叉熵损失
+
+在深度学习中，将  对数概率均值 这个负值转换为 负平均对数概率(正值)  的术语称为 <font color=red>交叉熵损失</font>。PyTorch 在这里派上了用场，因为它有一个内置的 cross_entropy 函数，该函数 可以为我们处理图 5-7 中的所有步骤。
+
+<font color=red>交叉熵损失定义：</font> 
+
+- 在机器学习和深度学习中，交叉熵损失是一种常用的度量方式，用于衡量两个概率分布 之间的差异——通常是标签（在这里是数据集中的词元）的真实分布和模型生成的预测分布 （例如，由大语言模型生成的词元概率）之间的差异。
+- 在机器学习的背景下，特别是在像 PyTorch 这样的框架中，交叉熵函数可以对离散的结 果进行度量，类似于给定模型生成的词元概率时目标词元的负平均对数概率。因此，<font color=red>在实践 中，“交叉熵”和“负平均对数概率”这两个术语是相关的，且经常可以互换使用</font>。
+
+【代码1：一步步计算交叉熵损失函数】
+
+【代码2： 使用 torch.nn.functional.cross_entropy计算交叉熵损失-test0501_p125_pytorch_compute_cross_entropy_main.py】
+
+```python
+# logits =  tensor(
+# [
+#   [
+#       [ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
+#       [-0.6109, -0.5167, -0.7613,  ...,  0.5450, -1.0319, -0.2175],
+#       [ 0.5707, -0.6459, -0.0701,  ...,  0.7419, -0.1806, -0.2217]
+#   ],
+#   [
+#       [-0.2968,  0.1949, -0.1649,  ..., -0.4867,  0.7218, -0.1714],
+#       [-0.8375,  0.0612, -0.4641,  ...,  0.2327, -0.3889, -0.0770],
+#       [ 0.5614,  0.6919,  0.8915,  ..., -0.9472,  1.2411, -0.2056]
+#   ]
+#])
+# logits.shape =  torch.Size([2, 3, 50257])
+# expect_token_ids.shape =  torch.Size([2, 3])
+# expect_token_ids =  tensor([[ 3626,  6100,   345],
+#         [ 1107,   588, 11311]])
 
 
+print("\n===== 在批处理维度上把logits的维度进行展平（logits的3个维度转为2个维度） =====")
+# logits.flatten(0, 1)：把第 0 维到第 1 维合并成一维，词表维保持不变。 (batch_size, seq_len, vocab_size) → (batch_size × seq_len, vocab_size)
+logits_flat_predict = logits.flatten(0, 1)
+print("logits_flat_predict.shape = ", logits_flat_predict.shape)
+print(" after logits.flatten(0, 1)， logits_flat_predict = ", logits_flat_predict)
+# logits_flat_predict.shape =  torch.Size([6, 50257])
+# after logits.flatten(0, 1)， logits_flat_predict =  tensor(
+# [
+#   [ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
+#   [-0.6109, -0.5167, -0.7613,  ...,  0.5450, -1.0319, -0.2175],
+#   [ 0.5707, -0.6459, -0.0701,  ...,  0.7419, -0.1806, -0.2217],
+#   [-0.2968,  0.1949, -0.1649,  ..., -0.4867,  0.7218, -0.1714],
+#   [-0.8375,  0.0612, -0.4641,  ...,  0.2327, -0.3889, -0.0770],
+#   [ 0.5614,  0.6919,  0.8915,  ..., -0.9472,  1.2411, -0.2056]
+#])
+
+# expect_target_token_ids 的2个维度转为1个维度
+# expect_token_ids.flatten()：不带参数，把所有维度压成一维。(batch_size, seq_len) → (batch_size × seq_len,)
+flat_expect_target_token_ids = expect_token_ids.flatten()
+print("flat_expect_target_token_ids = ", flat_expect_target_token_ids)
+# flat_expect_target_token_ids =  tensor([ 3626,  6100,   345,  1107,   588, 11311])
+
+print("\n=== 使用torch.cross_entropy函数计算交叉熵损失")
+cross_entropy_loss = torch.nn.functional.cross_entropy(logits_flat_predict, flat_expect_target_token_ids)
+print("交叉熵损失, cross_entropy_loss = ", cross_entropy_loss)
+# 交叉熵损失, cross_entropy_loss =  tensor(10.7940)
+```
 
 
 
