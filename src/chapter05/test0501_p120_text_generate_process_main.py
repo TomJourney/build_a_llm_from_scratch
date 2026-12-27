@@ -3,6 +3,7 @@ import torch
 
 from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
 from src.chapter05.test0501_p119_text_to_token_transfer_util_module import token_ids_to_text
+from src.chapter05.test0501_p123_text_generate_process_main import predict_text
 
 print("\n\n===使用python字典指定gpt模型的配置")
 GPT_CONFIG_124M = {
@@ -31,17 +32,19 @@ inputs = torch.tensor(
     ]
 )
 # 与输入匹配，targets是我们期待生成的词元id
-expect_targets = torch.tensor(
+expect_token_ids = torch.tensor(
     [
         [3626, 6100, 345],  # effort moves you
         [1107, 588, 11311]  # really like chocolate
     ]
 )
 
-# 步骤1：为2个输入示例计算logits向量（logits表示词汇表中每个词元的概率分布的向量）
+# 步骤1：为2个输入示例计算logits向量
+# logits： 表示非归一化分数或原始分数，由词汇表每个token与上下文向量计算得到每个token对上下文向量的注意力分数或相似性；
 with torch.no_grad():
     logits = diy_gpt_model(inputs)
-# 步骤2： 计算每个词元的概率
+
+# 步骤2： 计算注意力分数的概率
 probability_score = torch.softmax(logits, dim=-1)
 print("probability_score.shape = ", probability_score.shape)
 print("probability_score = ", probability_score)
@@ -61,10 +64,10 @@ print("probability_score = ", probability_score)
 #])
 
 # 步骤3+步骤4： 使用argmax函数计算概率值最高的索引位置(索引位置就是token的id)
-token_ids = torch.argmax(probability_score, dim=-1, keepdim=True)
-print("token_ids = ", token_ids)
-print("token_ids.shape = ", token_ids.shape)
-# token_ids =  tensor(
+predict_token_ids = torch.argmax(probability_score, dim=-1, keepdim=True)
+print("predict_token_ids = ", predict_token_ids)
+print("predict_token_ids.shape = ", predict_token_ids.shape)
+# predict_token_ids =  tensor(
 # [
 #   [
 #       [16657],
@@ -77,24 +80,24 @@ print("token_ids.shape = ", token_ids.shape)
 #       [41751]
 #    ]
 #])
-# token_ids.shape =  torch.Size([2, 3, 1])
+# predict_token_ids.shape =  torch.Size([2, 3, 1])
 
 # 步骤5：把词元id转换回文本
-predict_token_ids = token_ids[0].flatten()
+predict_token_ids = predict_token_ids[0].flatten()
 predict_text = token_ids_to_text(predict_token_ids, tokenizer)
 print("predict_token_ids = ", predict_token_ids)
 print("预测的文本，predict_text = ", predict_text)
-expect_target_text = token_ids_to_text(expect_targets[0], tokenizer)
-print("期待的文本， expect_target_text = ", expect_target_text)
+expect_text = token_ids_to_text(expect_token_ids[0], tokenizer)
+print("期待的文本， expect_text = ", expect_text)
 # predict_token_ids =  tensor([16657,   339, 42826])
 # 预测的文本，predict_text =   Armed heNetflix
-# 期待的文本， expect_target_text =   effort moves you
+# 期待的文本， expect_text =   effort moves you
 
-# 打印logits张量与 expect_targets 张量的形状(logits有3个维度：批处理大小，词元数量，词汇表大小)
-# expect_targets 张量有2个维度： 批处理大小与词元数量
+# 打印logits张量与 expect_text 张量的形状(logits有3个维度：批处理大小，词元数量，词汇表大小)
+# expect_token_ids 张量有2个维度： 批处理大小与词元数量
 print("logits = ", logits)
 print("logits.shape = ", logits.shape)
-print("expect_targets.shape = ", expect_targets.shape)
+print("expect_token_ids.shape = ", expect_token_ids.shape)
 # logits =  tensor([[[ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
 #          [-0.6109, -0.5167, -0.7613,  ...,  0.5450, -1.0319, -0.2175],
 #          [ 0.5707, -0.6459, -0.0701,  ...,  0.7419, -0.1806, -0.2217]],
@@ -103,12 +106,12 @@ print("expect_targets.shape = ", expect_targets.shape)
 #          [-0.8375,  0.0612, -0.4641,  ...,  0.2327, -0.3889, -0.0770],
 #          [ 0.5614,  0.6919,  0.8915,  ..., -0.9472,  1.2411, -0.2056]]])
 # logits.shape =  torch.Size([2, 3, 50257])
-# expect_targets.shape =  torch.Size([2, 3])
+# expect_token_ids.shape =  torch.Size([2, 3])
 
 
 # 在批处理维度上把logits的维度进行展平（logits的3个维度转为2个维度，targets的2个维度转为1个维度）
 logits_flat_predict = logits.flatten(0, 1)
-targets_flat = expect_targets
+targets_flat = expect_token_ids
 print("logits_flat_predict.shape = ", logits_flat_predict.shape)
 print("targets_flat = ", targets_flat)
 print(" after logits.flatten(0, 1)， logits_flat_predict = ", logits_flat_predict)

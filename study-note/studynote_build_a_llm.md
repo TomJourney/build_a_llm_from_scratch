@@ -3941,14 +3941,18 @@ import torch.nn as nn
 from src.chapter04.test0405_p103_transformer_block_module import TransformerBlock
 from src.chapter04.test0402_p90_layer_norm_module import LayerNorm
 
-# GPT 模型架构的实现
+# GPT模型架构的实现
 class DiyGPTModel(nn.Module):
     def __init__(self, cfg):
         super().__init__()
+        # 词汇表嵌入层，每个词元对应一个行嵌入向量
         self.token_emb = nn.Embedding(cfg["vocab_size"], cfg["emb_dim"]) # shape=(50257, 768)
 
-        # context_length 表示单样本（或单句子）的词元数
+        # 上下文词元嵌入层（或单句子嵌入层），每个位置对应一个行嵌入向量
+        # context_length 表示单样本（或单句子）的词元数，是固定的
+        # 若单句子长度超过上下文固定长度，则对句子进行截取，也可以理解为把单句子词元划分为长度固定的多个句子向量或数组，每个元素或每个行向量代表一个词元
         self.position_emb = nn.Embedding(cfg["context_length"], cfg["emb_dim"]) # shape=(1024, 768)
+        # 随机失活嵌入层或dropout层
         self.dropout_emb = nn.Dropout(cfg["drop_rate"])
 
         # Transformer块的顺序栈，其层数与cfg指定的层数相同
@@ -3962,18 +3966,20 @@ class DiyGPTModel(nn.Module):
         self.out_head = nn.Linear(cfg["emb_dim"], cfg["vocab_size"], bias=False)
 
     # 前向传播
-
     def forward(self, batch_inputs):
-        # batch_inputs 是词元索引
         batch_size, sequence_length = batch_inputs.shape
-        token_embs = self.token_emb(batch_inputs)  # 计算输入词元索引的嵌入表示
-        print("batch_inputs.shape", token_embs.shape)
+        # 输入的批量句子，通过词汇表嵌入层转为嵌入向量
+        token_embs = self.token_emb(batch_inputs)
         print("batch_inputs", batch_inputs)
 
         # 计算位置嵌入
-        # device的设置允许我们在CPU或GPU上训练模型，具体取决于输入数据所在设备
+        # 生成位置嵌入：torch.arrange()生成整数序列张量 [0, 1, 2, ..., seq_len-1],代表输入序列中每个 token 的位置编号 pos_sequence;
+        # 传入pos_sequence，使用位置嵌入层生成 每个序列元素的位置嵌入向量
+        # sequence_length 是单句子词元个数，需要小于等于context_length，否则报错
         position_embs = self.position_emb(
-            torch.arange(sequence_length, device=batch_inputs.device))
+            torch.arange(sequence_length, device=batch_inputs.device)
+        )
+        # pos_embeds 会通过广播机制自动加到 batch 中每个样本上
         x = token_embs + position_embs
         x = self.dropout_emb(x)
 
@@ -3983,7 +3989,7 @@ class DiyGPTModel(nn.Module):
         # 最终层归一化，计算注意力分数权重
         x = self.final_norm(x)
 
-        # 计算 logits， logits表示下一个词元的非归一化概率
+        # logits表示下一个词元的非归一化概率
         logits = self.out_head(x)
         return logits
 ```
@@ -4385,12 +4391,20 @@ def token_ids_to_text(token_ids, tokenizer):
     print("token_ids = ", token_ids)
     flat = token_ids.squeeze(0)
     print("after token_ids.squeeze(0), flat = ", flat)
+    # tensor.tolist() 的作用是把 PyTorch 张量转换成普通的 Python 列表。
+    # 可以理解为"拆掉张量的外壳，只留下里面的数字"。张量有几个维度，列表就嵌套几层。
     print("flat.tolist() = ", flat.tolist())
     return tokenizer.decode(flat.tolist())
 
 # token_ids =  tensor([16657,   339, 42826])
 # after token_ids.squeeze(0), flat =  tensor([16657,   339, 42826])
 # flat.tolist() =  [16657, 339, 42826]
+
+# 预测的文本，predict_text =   Armed heNetflix
+
+# token_ids =  tensor([3626, 6100,  345])
+# after token_ids.squeeze(0), flat =  tensor([3626, 6100,  345])
+# flat.tolist() =  [3626, 6100, 345]
 ```
 
 补充-unsqueeze示例：
@@ -4657,7 +4671,7 @@ print("Text 2:", target_probas_2)
 
 - <font color=red>如何最大化与目标词元对应的 softmax概率值呢？</font> 大致思路是，更新模型权重，以便模型 为我们想要生成的相应词元 ID 输出更高的值。
 - <font color=red>权重更新是通过一种称为反向传播的过程完成的</font>，这是训练深度神经网络的标准技术； 
-  - <font color=red>反向传播需要一个损失函数</font>，它会计算模型的预测输出（在这里是与目标词元 ID 对应的 概率）与实际期望输出之间的差异。这个损失函数衡量的是模型的预测与目标值之间的偏差。
+  - <font color=red>反向传播需要一个损失函数</font>，它会计算模型的预测输出（在这里是与目标词元 ID 对应的 概率）与实际期望输出之间的差异。这个损失函数衡量的是模型的预测与期望目标值之间的偏差。
 
 #### 【5.1.2.2】计算损失的步骤
 
