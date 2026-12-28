@@ -21,16 +21,18 @@ torch.manual_seed(123)
 gpt_model = DiyGPTModel(GPT_CONFIG_124M)
 gpt_model.eval()
 
-# 使用文本到词元id转换的工具函数，生成文本
-start_context = "Every effort moves you"
 # 获取分词器
 tokenizer = tiktoken.get_encoding("gpt2")
+# 使用文本到词元id转换的工具函数，生成文本
+start_context = "Every effort moves you"
+init_token_ids = text_to_tokens_ids(start_context, tokenizer)
 token_ids = generate_text_simple(
     gpt_model=gpt_model,
-    index_array=text_to_tokens_ids(start_context, tokenizer),
+    index_array=init_token_ids,
     max_new_tokens=10,
     context_size=GPT_CONFIG_124M["context_length"]
 )
+print("init_token_ids = ", init_token_ids)  # tensor([[6109, 3626, 6100,  345]])
 print("token_ids = ", token_ids) 
 # token_ids =  tensor([[ 6109,  3626,  6100,   345, 34245,  5139,  2492, 25405, 17434, 17853,
 #           5308,  3398, 13174, 43071]])
