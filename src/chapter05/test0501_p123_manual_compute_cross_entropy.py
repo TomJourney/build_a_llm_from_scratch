@@ -52,6 +52,16 @@ expect_target_probas_1 = probability_score[text_idx, [0, 1, 2], expect_target_id
 print("expect_target_probas_1 = ", expect_target_probas_1)
 # expect_target_probas_1 =  tensor([7.4541e-05, 3.1061e-05, 1.1563e-05])
 
+# ========== 关键点是后两个索引是一一配对的，而不是两两组合。假设 expect_target_ids[0] = [3626, 6100, 345]，那么：
+# probability_score[0, [0, 1, 2], [3626, 6100, 345]]
+# 等价于：
+# [
+#     probability_score[0, 0, 3626],  # 位置0上，token 3626 的概率
+#     probability_score[0, 1, 6100],   # 位置1上，token 6100 的概率
+#     probability_score[0, 2, 345],  # 位置2上，token 345 的概率
+# ]
+# 结果是一个形状为 (3,) 的一维张量，而不是 (3, 3)。
+
 text_idx = 1
 expect_target_probas_2 = probability_score[text_idx, [0, 1, 2], expect_target_ids[text_idx]]
 print("expect_target_probas_2 = ", expect_target_probas_2)
