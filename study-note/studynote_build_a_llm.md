@@ -4453,16 +4453,19 @@ torch.manual_seed(123)
 gpt_model = DiyGPTModel(GPT_CONFIG_124M)
 gpt_model.eval()
 
-# 使用文本到词元id转换的工具函数，生成文本
-start_context = "Every effort moves you"
 # 获取分词器
 tokenizer = tiktoken.get_encoding("gpt2")
+# 使用文本到词元id转换的工具函数，生成文本
+start_context = "Every effort moves you"
+init_token_ids = text_to_tokens_ids(start_context, tokenizer)
+# 根据输入的前文词元id列表预测下一个词元，以实现文本生成
 token_ids = generate_text_simple(
     gpt_model=gpt_model,
-    index_array=text_to_tokens_ids(start_context, tokenizer),
-    max_new_tokens=10, # 生成的最大词元个数
+    index_array=init_token_ids,
+    max_new_tokens=10,
     context_size=GPT_CONFIG_124M["context_length"]
 )
+print("init_token_ids = ", init_token_ids)  # tensor([[6109, 3626, 6100,  345]])
 print("token_ids = ", token_ids) 
 # token_ids =  tensor([[ 6109,  3626,  6100,   345, 34245,  5139,  2492, 25405, 17434, 17853,
 #           5308,  3398, 13174, 43071]])
@@ -4472,7 +4475,8 @@ print("词元转换为文本工具函数结果 = ", token_ids_to_text(token_ids,
 
 【代码说明】
 
-显然，由于尚未经过训练，模型还无法生成连贯的文本。<font color=red>要定义什么是“连贯”或“高质量”的 文本，必须采用一种数值方法来评估生成的内容</font>。这种方法使得我们能够在整个训练过程中监测 和增强模型的性能。 
+- 显然，由于尚未经过训练，模型还无法生成连贯的文本。<font color=red>要定义什么是“连贯”或“高质量”的 文本，必须采用一种数值方法来评估生成的内容</font>。这种方法使得我们能够在整个训练过程中监测 和增强模型的性能。 
+
 
 - <font color=red>接下来，我们将计算生成的输出结果的损失函数大小</font>。这个损失值将作为训练进展和成功的 衡量标准。
 
@@ -4588,31 +4592,39 @@ print("期待的文本， expect_target_text = ", expect_target_text)
 print("logits = ", logits) # logits指词汇表每个词元对上下文向量(输入句子)的注意力分数
 print("logits.shape = ", logits.shape)
 print("expect_targets.shape = ", expect_targets.shape)
-# logits =  tensor([[[ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
-#          [-0.6109, -0.5167, -0.7613,  ...,  0.5450, -1.0319, -0.2175],
-#          [ 0.5707, -0.6459, -0.0701,  ...,  0.7419, -0.1806, -0.2217]],
-#
-#         [[-0.2968,  0.1949, -0.1649,  ..., -0.4867,  0.7218, -0.1714],
-#          [-0.8375,  0.0612, -0.4641,  ...,  0.2327, -0.3889, -0.0770],
-#          [ 0.5614,  0.6919,  0.8915,  ..., -0.9472,  1.2411, -0.2056]]])
+# logits =  tensor(
+# [
+#   [
+#       [ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
+#       [-0.6109, -0.5167, -0.7613,  ...,  0.5450, -1.0319, -0.2175],
+#       [ 0.5707, -0.6459, -0.0701,  ...,  0.7419, -0.1806, -0.2217]
+#   ],
+#   [
+#       [-0.2968,  0.1949, -0.1649,  ..., -0.4867,  0.7218, -0.1714],
+#       [-0.8375,  0.0612, -0.4641,  ...,  0.2327, -0.3889, -0.0770],
+#       [ 0.5614,  0.6919,  0.8915,  ..., -0.9472,  1.2411, -0.2056]
+#    ]
+# ])
 # logits.shape =  torch.Size([2, 3, 50257])
-# expect_targets.shape =  torch.Size([2, 3])
-
+# expect_targets.shape =  torch.Size([2, 3]) 
+# expect_token_ids =  tensor([[ 3626,  6100,   345],
+#         [ 1107,   588, 11311]])
 
 # 在批处理维度上把logits的维度进行展平（logits的3个维度转为2个维度，targets的2个维度转为1个维度）
 logits_flat_predict = logits.flatten(0, 1)
 targets_flat = expect_targets.flat
 print("logits_flat_predict.shape = ", logits_flat_predict.shape)
-print("targets_flat = ", targets_flat)
 print(" after logits.flatten(0, 1)， logits_flat_predict = ", logits_flat_predict)
+print("targets_flat = ", targets_flat)
 # logits_flat_predict.shape =  torch.Size([6, 50257])
-# targets_flat =  tensor([ 3626,  6100,   345,  1107,   588, 11311])
 # after logits.flatten(0, 1)， logits_flat_predict =  tensor([[ 0.1113, -0.1057, -0.3666,  ...,  0.2843, -0.8824,  0.1074],
 #         [-0.6109, -0.5167, -0.7613,  ...,  0.5450, -1.0319, -0.2175],
 #         [ 0.5707, -0.6459, -0.0701,  ...,  0.7419, -0.1806, -0.2217],
 #         [-0.2968,  0.1949, -0.1649,  ..., -0.4867,  0.7218, -0.1714],
 #         [-0.8375,  0.0612, -0.4641,  ...,  0.2327, -0.3889, -0.0770],
 #         [ 0.5614,  0.6919,  0.8915,  ..., -0.9472,  1.2411, -0.2056]])
+
+# targets_flat =  tensor([ 3626,  6100,   345,  1107,   588, 11311])
 ```
 
 【代码说明】
@@ -4634,11 +4646,19 @@ print(" after logits.flatten(0, 1)， logits_flat_predict = ", logits_flat_predi
 
 ![image-20261223220501875](../study-note/pic/0506.png)
 
-对于两个输入文本中的每一个，可以使用以下代码打印与期望目标词元对应的初始 softmax 概率 分数。
+对于两个输入文本中的每一个，可以使用以下代码打印与期望目标词元对应的初始<font color=red>softmax概率分数</font>。
 
 【test0501_p123_text_generate_process_main.py】
 
 ```python
+# 与输入匹配，targets是我们期待生成的词元id
+expect_targets = torch.tensor(
+    [
+        [3626, 6100, 345],  # effort moves you
+        [1107, 588, 11311]  # really like chocolate
+    ]
+)
+
 print("===== 打印与期望目标词元对应的初始 softmax 概率 分数 ===== ")
 text_idx = 0
 target_probas_1 = probability_score[text_idx, [0, 1, 2], expect_targets[text_idx]]
@@ -4651,13 +4671,13 @@ print("Text 2:", target_probas_2)
 # Text 1: tensor([7.4541e-05, 3.1061e-05, 1.1563e-05])
 # Text 2: tensor([1.0337e-05, 5.6776e-05, 4.7559e-06])
 
-# ========== 关键点是后两个索引是一一配对的，而不是两两组合。假设 expect_targets[0] = [25, 7, 93]，那么：
-# probability_score[0, [0, 1, 2], [25, 7, 93]]
+# ========== 关键点是后两个索引是一一配对的，而不是两两组合。假设 expect_targets[0] = [3626, 6100, 345]，那么：
+# probability_score[0, [0, 1, 2], [3626, 6100, 345]]
 # 等价于：
 # [
-#     probability_score[0, 0, 25],  # 位置0上，token 25 的概率
-#     probability_score[0, 1, 7],   # 位置1上，token 7 的概率
-#     probability_score[0, 2, 93],  # 位置2上，token 93 的概率
+#     probability_score[0, 0, 3626],  # 位置0上，token 3626 的概率
+#     probability_score[0, 1, 6100],   # 位置1上，token 6100 的概率
+#     probability_score[0, 2, 345],  # 位置2上，token 345 的概率
 # ]
 # 结果是一个形状为 (3,) 的一维张量，而不是 (3, 3)。
 ```
@@ -4671,17 +4691,15 @@ print("Text 2:", target_probas_2)
 
 - <font color=red>如何最大化与目标词元对应的 softmax概率值呢？</font> 大致思路是，更新模型权重，以便模型 为我们想要生成的相应词元 ID 输出更高的值。
 - <font color=red>权重更新是通过一种称为反向传播的过程完成的</font>，这是训练深度神经网络的标准技术； 
-  - <font color=red>反向传播需要一个损失函数</font>，它会计算模型的预测输出（在这里是与目标词元 ID 对应的 概率）与实际期望输出之间的差异。这个损失函数衡量的是模型的预测与期望目标值之间的偏差。
+  - <font color=red>反向传播需要一个损失函数，它会计算模型的预测输出（在这里是与目标词元 ID 对应的 概率）与实际期望输出之间的差异</font>。这个损失函数衡量的是模型的预测与期望目标值之间的偏差。
 
 #### 【5.1.2.2】计算损失的步骤
 
 ![image-20261224071938311](../study-note/pic/0507.png)
 
-
-
 - 步骤1-计算logits：计算词汇表每个词元对上下文向量的注意力分数或相似性分数 ，记为logits;
 - 步骤2-计算概率：通过 pytorch.softmax层归一化把相似性分数转为概率分布（每个词元对上下文向量的概率），记为 probability_score；
-- 步骤3-计算期望目标概率：根据期望词元id(expect_target_ids) 从 probability_score 找出对应期望目标概率，记为 expect_target_probability； 
+- <font color=red>步骤3-计算期望目标概率</font>：根据期望词元id(expect_target_ids) 从 probability_score 找出对应期望目标概率，记为 expect_target_probability； 【<font color=red>训练目标就是最大化期望目标概率</font>】
 - 步骤4-计算期望目标概率的对数（对数概率,log probability）：通过 pytorch.log() 计算期望目标概率的对数，记为 expect_target_log_probalibity；
 - 步骤5-计算对数概率均值：通过 pytorch.mean() 计算对数概率的均值，记为 expect_target_log_probability_mean；
 - 步骤6-计算负平均对数概率，即对数概率均值的负值：因为概率小于1，其对数小于0，为负数；为便于计算和理解，对对数概率（或其均值）取负得到正值， 记为 neg_avg_log_probas；（<font color=red>负平均对数概率就是需要计算的损失（即模型生成文本的性能评估指标）</font>）
@@ -4780,7 +4798,7 @@ print("neg_avg_log_probas = ", neg_avg_log_probas)
 
 #### 【5.1.2.3】我们的目标
 
-<font color=red>我们的目标</font>： 通过在训练过程中更新模型的权重，使平均对数概率尽可能接近 0。然而，在深度 学习中，通常的做法不是将平均对数概率升至 0，<font color=red>而是将负平均对数概率降至 0</font>。
+<font color=red>我们的目标</font>： 通过在训练过程中更新模型的权重，使平均对数概率尽可能接近 0。然而，在深度 学习中，通常的做法不是将平均对数概率升至 0，<font color=red>而是将负平均对数概率降至 0； 因为平均对数概率降至0，等价于概率分数升至1（或接近1）</font>。
 
 #### 【5.1.2.4】交叉熵损失
 
@@ -4788,7 +4806,7 @@ print("neg_avg_log_probas = ", neg_avg_log_probas)
 
 <font color=red>交叉熵损失定义：</font> 
 
-- 在机器学习和深度学习中，交叉熵损失是一种常用的度量方式，用于衡量两个概率分布 之间的差异——通常是标签（在这里是数据集中的词元）的真实分布和模型生成的预测分布 （例如，由大语言模型生成的词元概率）之间的差异。
+- 在机器学习和深度学习中，<font color=red>交叉熵损失是一种常用的度量方式，用于衡量两个概率分布 之间的差异——通常是标签（在这里是数据集中的词元）的真实分布和模型生成的预测分布 （例如，由大语言模型生成的词元概率）之间的差异</font>。
 - 在机器学习的背景下，特别是在像 PyTorch 这样的框架中，交叉熵函数可以对离散的结 果进行度量，类似于给定模型生成的词元概率时目标词元的负平均对数概率。因此，<font color=red>在实践 中，“交叉熵”和“负平均对数概率”这两个术语是相关的，且经常可以互换使用</font>。
 
 【使用 torch.nn.functional.cross_entropy计算交叉熵损失-test0501_p125_pytorch_compute_cross_entropy_main.py】
