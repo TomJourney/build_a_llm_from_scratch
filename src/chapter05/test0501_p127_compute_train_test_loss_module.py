@@ -8,8 +8,14 @@ def compute_loss_batch(single_input_batch, single_expect_batch, diy_gpt_model, d
     single_input_batch = single_input_batch.to(device)
     single_expect_batch = single_expect_batch.to(device)
     logits = diy_gpt_model(single_input_batch)
+    print("compute_loss_batch(): logits.shape =", logits.shape)
+    print("compute_loss_batch(): single_expect_batch.shape =", single_expect_batch.shape)
+    # compute_loss_batch(): logits.shape = torch.Size([2, 256, 50257])
+    # compute_loss_batch(): single_expect_batch.shape = torch.Size([2, 256])
 
     # 计算注意力分数logits 与 展开的期望目标词元的交叉熵损失
+    # logits.flatten(0, 1).shape() = (512, 50257)
+    # single_expect_batch.flatten().shape() = (512, )
     cross_entropy_loss = torch.nn.functional.cross_entropy(
         logits.flatten(0, 1), single_expect_batch.flatten()
     )

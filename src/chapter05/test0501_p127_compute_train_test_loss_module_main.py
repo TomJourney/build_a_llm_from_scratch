@@ -44,6 +44,13 @@ GPT_CONFIG_124M = {
     "drop_rate": 0.1,
     "qkv_bias": False
 }
+tokenizer = tiktoken.get_encoding("gpt2")
+
+length=3072
+print(train_data[:length].__len__())
+print(f"tokenizer.encode(train_data[:1024]) = {tokenizer.encode(train_data[:length])}")
+print(f"tokenizer.encode(train_data[:1024]).__len__() = {tokenizer.encode(train_data[:length]).__len__()}") # 265
+
 
 # 创建数据加载器
 torch.manual_seed(123)
@@ -64,6 +71,7 @@ validate_data_loader = create_data_loader_v1(validate_data,
 print("\n=== train_data_loader-训练集数据加载器 ")
 for i, (x, y) in enumerate(train_data_loader, start=1):
     print(f"训练集，第{i}批： x.shape = {x.shape}, y.shape = {y.shape}")
+    print(f"训练集，第{i}批： x = {x}, y = {y}")
 # 训练集，第1批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
 # 训练集，第2批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
 # 训练集，第3批： x.shape = torch.Size([2, 256]), y.shape = torch.Size([2, 256])
