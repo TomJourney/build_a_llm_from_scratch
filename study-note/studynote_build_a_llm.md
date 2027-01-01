@@ -5434,7 +5434,7 @@ plot_losses(epochs_tensor, tokens_seen, train_losses, validate_losses)
 
 ### 【5.3.1】温度缩放
 
-#### 概述：
+概述：
 
 - 在之前的 generate_text_simple 函数中，我们总是使用 torch.argmax（也称为贪婪解码）来 采样具有最高概率的词元作为下一个词元。
 - <font color=red>为了生成更多样化的文本，可以用一个从概率分布 （这里是大语言模型在每个词元生成步骤为每个词汇条目生成的概率分数）中采样的函数来取 代 argmax</font>。
@@ -5494,7 +5494,7 @@ print("inverse_vocabulary[next_token_id_multinomial] = ", inverse_vocabulary[nex
 def print_tokens_using_multinomial_sample(probabilities):
     torch.manual_seed(123)
     sample = [ torch.multinomial(probabilities, num_samples=1).item() for _ in range(1_000) ]
-    sampled_ids = torch.bincount(torch.tensor(sample))
+    sampled_ids = torch.bincount(torch.tensor(sample), minlength=len(probabilities))
     for i, frequency in enumerate(sampled_ids):
         print(f"{inverse_vocabulary[i]} 出现 {frequency}次")
 
@@ -5508,17 +5508,52 @@ print_tokens_using_multinomial_sample(probabilities)
 # moves 出现 0次
 # pizza 出现 0次
 # toward 出现 343次
+# you 出现 0次
 
 # 这意味着并不是每次都会选择 forward作为下一个词元，有可能选择 closer 或 inches 或 toward
+
+
 ```
 
+原始概率为： probabilities =  tensor([6.0907e-02, 1.6313e-03, 1.0019e-04, 5.7212e-01, 3.4190e-03, 1.3257e-04, 1.0120e-04, 3.5758e-01, 4.0122e-03])
+
+转为浮点数为： 
+
+| 词元id | 词元    | 科学计数法 | 小数表示   |
+| ------ | ------- | :--------- | :--------- |
+| 0      | closer  | 6.0907e-02 | 0.060907   |
+| 1      | every   | 1.6313e-03 | 0.0016313  |
+| 2      | effort  | 1.0019e-04 | 0.00010019 |
+| 3      | forward | 5.7212e-01 | 0.57212    |
+| 4      | inches  | 3.4190e-03 | 0.00341905 |
+| 5      | moves   | 1.3257e-04 | 0.00013257 |
+| 6      | pizza   | 1.0120e-04 | 0.00010120 |
+| 7      | toward  | 3.5758e-01 | 0.35758    |
+| 8      | you     | 4.0122e-03 | 0.0040122  |
+
+也就是说，<font color=red>词元id=3的概率最大(0.57212), 其次是词元7的概率0.35758 ，接着是词元0； 这解释了如下采样结果</font>。
+
+```python
+# 0-> closer 出现 73次
+# 1-> every 出现 0次
+# 2-> effort 出现 0次
+# 3-> forward 出现 582次  # 其概率分数为 0.57212， 是最大的
+# 4-> inches 出现 2次
+# 5-> moves 出现 0次
+# 6-> pizza 出现 0次
+# 7-> toward 出现 343次
+# you 出现 0次
+```
+
+<br>
+
+#### 【5.3.1.2】温度缩放 
+
+通过一个称为温度缩放的概念，可以进一步控制分布和选择过程。温度缩放指的是将 logits 除以一个大于 0 的数：
 
 
 
-
-
-
-
+温度大于 1 会导致词元概率更加均匀分布，而小于 1 的温度将导致更加自信（更尖锐或更陡峭） 的分布。让我们通过绘制原始概率以及使用不同温度值缩放的概率来说明这一点。
 
 
 

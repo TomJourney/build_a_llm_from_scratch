@@ -46,7 +46,7 @@ print("inverse_vocabulary[next_token_id_multinomial] = ", inverse_vocabulary[nex
 def print_tokens_using_multinomial_sample(probabilities):
     torch.manual_seed(123)
     sample = [ torch.multinomial(probabilities, num_samples=1).item() for _ in range(1_000) ]
-    sampled_ids = torch.bincount(torch.tensor(sample))
+    sampled_ids = torch.bincount(torch.tensor(sample), minlength=len(probabilities))
     for i, frequency in enumerate(sampled_ids):
         print(f"{inverse_vocabulary[i]} 出现 {frequency}次")
 
@@ -60,6 +60,7 @@ print_tokens_using_multinomial_sample(probabilities)
 # moves 出现 0次
 # pizza 出现 0次
 # toward 出现 343次
+# you 出现 0次
 
 # 这意味着并不是每次都会选择 forward作为下一个词元，有可能选择 closer 或 inches 或 toward
 
