@@ -5389,13 +5389,44 @@ train_losses, validate_losses, tokens_seen = train_model_simple(
 
 在更详细地讨论验证集损失之前，让我们创建一张简单的图表，<font color=red>比对训练集和验证集随训练轮次的损失变化，观察模型训练效果</font>。 
 
+【test0502_p135_train_model_train_loss_validate_loss_plot_main.py】
 
+```python
+# 生成训练集与验证集随轮次的损失变化图
+def plot_losses(epochs_seen, tokens_seen, train_losses, val_losses):
+    fig, ax1 = plt.subplots(figsize=(5, 3))
+    ax1.plot(epochs_seen, train_losses, label="Training loss")
+    ax1.plot(
+    epochs_seen, val_losses, linestyle="-.", label="Validation loss"
+    )
+    ax1.set_xlabel("Epochs")
+    ax1.set_ylabel("Loss")
+    ax1.legend(loc="upper right")
+    ax1.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax2 = ax1.twiny()
 
+    ax2.plot(tokens_seen, train_losses, alpha=0)
+    ax2.set_xlabel("Tokens seen")
+    fig.tight_layout()
+    plt.show()
 
+epochs_tensor = torch.linspace(0, num_epochs, len(train_losses))
+plot_losses(epochs_tensor, tokens_seen, train_losses, validate_losses)
+```
 
+![image-20270101103530436](../study-note/pic/0512a.png)
 
+![image-20270101103653601](../study-note/pic/0512.png)
 
+【训练效果说明】
 
+- 生成的训练集和验证集的损失图如图 5-12 所示。可以看到，训练集损失和验证集损失在第 一轮开始改善。
+- 然而，损失在第二轮后开始发散。这种发散以及验证集损失远大于训练集损失的 事实表明<font color=red>模型对训练数据过拟合</font>。
+- 这种记忆现象其实是可以预料到的，因为我们使用了一个非常非常小的训练数据集，并且对 模型进行了多轮训练。<font color=red>通常，在更大的数据集上训练模型时，只训练一轮是很常见的做法 </font>。
+
+<br>
+
+---
 
 
 
