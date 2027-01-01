@@ -5587,7 +5587,84 @@ plt.show()
 
 ![image-20270101113123020](../study-note/pic/0514.png)
 
+#### 优缺点：
+
+- 优点：较高的温度值会导致下一个词元的概率分布更均匀，<font color=red>从而产生更多样化的输出，因为它 降低了模型重复选择最可能词元的可能性</font>。这种方法允许探索概率较低但可能更具创造性和趣味 性的生成路径。
+- 缺点：它有时会导致语法不正确或完全无意义的输出， 比如 every effort moves you pizza。
+
+<br>
+
 ### 【5.3.2】top_k 采样 
+
+<font color=red>Top_k采样定义</font>：将采样的词元限制在前 k 个最可能的词元上，并通过掩码概率分数的方式来排除其他词元的采样方法； 
+
+- 通过与概率采样和温度缩放相结合，Top-k 采样可以改善文本生成结果。在 Top-k 采样中， 可以将采样的词元限制在前 k 个最可能的词元上，并通过掩码概率分数的方式来排除其他词元， 如图 5-15 所示。
+- Top-k 方法用负无穷值（-inf）替换所有未选择的 logits，因此在计算 softmax 值时，非前 k 词元的概率分数为 0，剩余的概率总和为 1。
+
+![image-20270101153619845](../study-note/pic/0515.png)
+
+#### 【5.3.2.1】top_k采样代码实现
+
+【test0503_p141_top_k_main.py】
+
+```python
+import torch
+
+# top-k采样-测试案例
+
+# 假设起始上下文为 every effort moves you，并生成下一个词元的 logits ，如下
+# logits表示词汇表中每个词元的概率分布的向量
+next_token_logits = torch.tensor(
+    [4.51, 0.89, -1.90, 6.75, 1.63, -1.62, -1.89, 6.28, 1.79]
+)
+
+# 使用 Top-k 采样
+print("\n===使用 Top-k(Top-3) 采样")
+print("\n 步骤1：选择logits最高的3个词元")
+top_k = 3
+top_logits, top_positions = torch.topk(next_token_logits, top_k)
+print("top_logits = ", top_logits)
+print("top_positions = ", top_positions)
+# top_logits =  tensor([6.7500, 6.2800, 4.5100])
+# top_positions =  tensor([3, 7, 0])
+
+print("top_logits[-1] = ", top_logits[-1], "next_token_logits = ", next_token_logits)
+# top_logits[-1] =  tensor(4.5100)
+# next_token_logits  = tensor([ 4.5100,  0.8900, -1.9000,  6.7500,  1.6300, -1.6200, -1.8900,  6.2800,
+#          1.7900])
+
+print("\n 步骤2：把非logits非最高的3个词元的logits值设置为负无穷-inf")
+print("next_token_logits < top_logits[-1] = ", next_token_logits < top_logits[-1])
+# next_token_logits < top_logits[-1] =  tensor([False,  True,  True, False,  True,  True,  True, False,  True])
+
+# top_logits[-1] 是最后一个维度
+new_logits = torch.where(
+    condition=next_token_logits < top_logits[-1],
+    input=torch.tensor(float('-inf')).to(next_token_logits.device),
+    other=next_token_logits
+)
+print("设置为负无穷-inf后的logits， new_logits = ", new_logits)
+# 设置为负无穷-inf后的logits， new_logits =  tensor([4.5100,   -inf,   -inf, 6.7500,   -inf,   -inf,   -inf, 6.2800,   -inf])
+
+print("\n 步骤3：使用softmax函数把这些值转换为下一个词元的概率(softmax-归一化，值的累加和为1)")
+topk_probabilities = torch.softmax(new_logits, dim=0)
+print("topk_probabilities = ", topk_probabilities)
+# topk_probabilities =  tensor([0.0615, 0.0000, 0.0000, 0.5775, 0.0000, 0.0000, 0.0000, 0.3610, 0.0000])
+```
+
+现在，<font color=red>可以应用温度缩放和 multinomial 函数进行概率采样，从这 3 个非零概率分数中选择一 个词元作为生成的下一个词元</font>。接下来，我们通过修改文本生成函数来实现这一步。
+
+<br>
+
+### 【5.3.3】修改文本生成函数 
+
+让我们结合温度放缩和 Top-k 采样修改之前用于通过大语言模型生成文本的 generate_ text_simple 函数，从而创建一个新的 generate 函数，如下。
+
+
+
+
+
+
 
 
 
