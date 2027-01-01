@@ -5549,11 +5549,63 @@ print_tokens_using_multinomial_sample(probabilities)
 
 #### 【5.3.1.2】温度缩放 
 
-通过一个称为温度缩放的概念，可以进一步控制分布和选择过程。温度缩放指的是将 logits 除以一个大于 0 的数：
+<font color=red>温度缩放定义</font>：指将 logits 除以一个大于 0 的数的计算过程：
 
+- 这可以进一步控制概率分布和选择下一个预测词元的过程。
 
+```python
+# 温度缩放函数
+def softmax_with_temperature(logits, temperature):
+    scaled_logits = logits / temperature
+    return torch.softmax(scaled_logits, dim=0)
+```
 
 温度大于 1 会导致词元概率更加均匀分布，而小于 1 的温度将导致更加自信（更尖锐或更陡峭） 的分布。让我们通过绘制原始概率以及使用不同温度值缩放的概率来说明这一点。
+
+```python
+# 温度缩放效果画图
+print("温度缩放效果画图: 温度大于 1 会导致词元概率更加均匀分布，而小于 1 的温度将导致更加自信（更尖锐或更陡峭） 的分布")
+temperatures = [1, 0.1, 5]
+scaled_probabilities = [softmax_with_temperature(next_token_logits, T)
+                        for T in temperatures]
+x = torch.arange(len(small_vocabulary)) # 生成数组 [0,1,2,3,4,5,6,7,8]
+bar_width = 0.15
+fig, ax = plt.subplots(figsize=(5, 3))
+for i, T in enumerate(temperatures):
+    rects = ax.bar(x + i * bar_width, scaled_probabilities[i], bar_width, label=f'Temperature = {T}')
+ax.set_ylabel('Probability')
+ax.set_xticks(x)
+ax.set_xticklabels(small_vocabulary.keys(), rotation=90)
+ax.legend()
+plt.tight_layout()
+plt.show()
+```
+
+【不同温度下的概率分布效果图】
+
+![image-20270101113013275](../study-note/pic/0514a.png)
+
+![image-20270101113123020](../study-note/pic/0514.png)
+
+### 【5.3.2】top_k 采样 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

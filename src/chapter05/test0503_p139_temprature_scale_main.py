@@ -34,10 +34,11 @@ def softmax_with_temperature(logits, temperature):
     return torch.softmax(scaled_logits, dim=-0)
 
 # 温度缩放效果画图
+print("温度缩放效果画图: 温度大于 1 会导致词元概率更加均匀分布，而小于 1 的温度将导致更加自信（更尖锐或更陡峭） 的分布")
 temperatures = [1, 0.1, 5]
 scaled_probabilities = [softmax_with_temperature(next_token_logits, T)
                         for T in temperatures]
-x = torch.arange(len(small_vocabulary))
+x = torch.arange(len(small_vocabulary)) # 生成数组 [0,1,2,3,4,5,6,7,8]
 bar_width = 0.15
 fig, ax = plt.subplots(figsize=(5, 3))
 for i, T in enumerate(temperatures):
