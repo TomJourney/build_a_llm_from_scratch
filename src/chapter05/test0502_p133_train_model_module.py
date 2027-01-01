@@ -6,16 +6,16 @@ from src.chapter05.test0501_p127_compute_train_test_loss_module import compute_l
 
 
 # 模型评估（打印训练集与验证集损失）：暂停训练，测一下模型当前在训练集和验证集上的损失。它相当于“模拟考试”，只打分，不更新参数。
-def evaluate_model(diy_gpt_model, train_loader, validate_loader, device, eval_iter):
+def evaluate_model(diy_gpt_model, train_loader, validate_loader, device, eval_batch_num):
     # 切换到评估模式：关闭 dropout。dropout 在训练时会随机丢弃一部分神经元，评估时如果开着，同样的数据每次算出的结果会不一样。
     diy_gpt_model.eval()
 
     # 关闭梯度跟踪：评估不需要反向传播，不记录梯度可以省内存、提速度。
     with torch.no_grad():
         # compute_loss_loader 从数据加载器里取若干批次，算出平均损失。
-        # num_batches=eval_iter 表示只取 eval_iter 个批次来估算，不必跑完整个数据集。
-        train_loss = compute_loss_loader(train_loader, diy_gpt_model, device, num_batches=eval_iter)
-        validate_loss = compute_loss_loader(validate_loader, diy_gpt_model, device, num_batches=eval_iter)
+        # num_batches=eval_batch_num 表示只取 eval_batch_num 个批次来估算，不必跑完整个数据集。
+        train_loss = compute_loss_loader(train_loader, diy_gpt_model, device, num_batches=eval_batch_num)
+        validate_loss = compute_loss_loader(validate_loader, diy_gpt_model, device, num_batches=eval_batch_num)
     # 切回训练模式： 评估完会恢复 dropout，后续训练不受影响。
     diy_gpt_model.train()
     return train_loss, validate_loss
@@ -46,11 +46,11 @@ def generate_and_print_sample(diy_gpt_model, tokenizer, device, start_context):
 # device	在 CPU 还是 GPU 上计算
 # num_epochs	把训练集完整学几遍-训练轮次
 # eval_frequency	每训练多少步评估一次
-# eval_iter	评估时抽取多少个批次来算平均损失
+# eval_batch_num(eval_iter)	评估批次，即评估时抽取多少个批次来算平均损失
 # start_context	生成示例文本时用的开头
 # tokenizer	分词器： 文字与 token ID 之间的转换器
 def train_model_simple(diy_gpt_model, train_loader, validate_loader, optimizer, device, num_epochs, eval_frequency,
-                       eval_iter, start_context, tokenizer):
+                       eval_batch_num, start_context, tokenizer):
     # 定义训练集损失，验证集损失， 可见的token数组
     train_losses, validate_losses, track_tokens_seen = [], [], []
     # 可见的 token 个数
@@ -69,19 +69,21 @@ def train_model_simple(diy_gpt_model, train_loader, validate_loader, optimizer, 
         for input_batch, expect_target_batch in train_loader:
             # 步骤3：重置上一个批次迭代中的损失梯度； 清空旧梯度（PyTorch 默认会累加）
             optimizer.zero_grad()
-            # 步骤4： 计算当前批次的损失；即前向传播，算出预测有多不准
+            # 步骤4： 计算当前批次的损失；即前向传播
             loss = compute_loss_batch(input_batch, expect_target_batch, diy_gpt_model, device)
             # 步骤5：反向传播（计算损失梯度），算出每个参数的梯度
             loss.backward()
             # 步骤6： 使用损失梯度更新模型权重；即按梯度调整参数
             optimizer.step()
+            # 累加可见的token数量
             tokens_seen += input_batch.numel()
+            # 总步数： 等于轮次 乘以 总批次数
             global_step += 1
 
             # 步骤7（可选）：打印训练集和验证集损失； 即定期评估：每隔 eval_frequency 步，分别计算训练集和验证集的损失并打印。
             if global_step % eval_frequency == 0:
                 # 计算训练集与验证集损失，评估模型性能
-                train_loss, validate_loss = evaluate_model(diy_gpt_model, train_loader, validate_loader, device, eval_iter)
+                train_loss, validate_loss = evaluate_model(diy_gpt_model, train_loader, validate_loader, device, eval_batch_num)
                 train_losses.append(train_loss)
                 validate_losses.append(validate_loss)
                 track_tokens_seen.append(tokens_seen)

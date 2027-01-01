@@ -59,15 +59,16 @@ diy_gpt_model = DiyGPTModel(GPT_CONFIG_124M)
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 diy_gpt_model.to(device)
 
-# 使用AdamW优化器和train_model_simple函数，对模型实例diy_gpt_model进行10轮训练
+# 使用 AdamW 优化器 和 train_model_simple 函数，对模型实例 diy_gpt_model 进行10轮训练
 # .parameters()方法返回模型的所有可训练权重参数
 optimizer = torch.optim.AdamW(
     diy_gpt_model.parameters(), lr=0.0004, weight_decay=0.1)
 num_epochs = 10
 
 # 训练模型
+# eval_batch_num: 评估轮次
 train_losses, validate_losses, tokens_seen = train_model_simple(
-    diy_gpt_model, train_data_loader, test_data_loader, optimizer, device, num_epochs, eval_frequency=5, eval_iter=5,
+    diy_gpt_model, train_data_loader, test_data_loader, optimizer, device, num_epochs, eval_frequency=5, eval_batch_num=5,
     start_context="Every effort moves you", tokenizer=tokenizer
 )
 # Ep 1 (step 000000) :train_loss = 9.781, validate_loss = 9.933

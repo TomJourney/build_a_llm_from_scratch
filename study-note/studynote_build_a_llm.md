@@ -5060,8 +5060,13 @@ def compute_loss_batch(single_input_batch, single_expect_batch, diy_gpt_model, d
     single_input_batch = single_input_batch.to(device)
     single_expect_batch = single_expect_batch.to(device)
     logits = diy_gpt_model(single_input_batch)
-
+    print("logits.shape =", logits.shape)
+    print("single_expect_batch.shape =", single_expect_batch.shape)
+    # compute_loss_batch(): logits.shape = torch.Size([2, 256, 50257])
+    # compute_loss_batch(): single_expect_batch.shape = torch.Size([2, 256])
     # 计算注意力分数logits 与 展开的期望目标词元的交叉熵损失
+    # logits.flatten(0, 1).shape() = (512, 50257)
+    # single_expect_batch.flatten().shape() = (512, )
     cross_entropy_loss = torch.nn.functional.cross_entropy(
         logits.flatten(0, 1), single_expect_batch.flatten()
     )
@@ -5382,7 +5387,7 @@ train_losses, validate_losses, tokens_seen = train_model_simple(
 
 #### 【5.2.2.6】比对训练集和验证集的损失
 
-在更详细地讨论验证集损失之前，让我们创建一张简单的图表，将训练集和验证集的损失并 列显示。 
+在更详细地讨论验证集损失之前，让我们创建一张简单的图表，<font color=red>比对训练集和验证集随训练轮次的损失变化，观察模型训练效果</font>。 
 
 
 
