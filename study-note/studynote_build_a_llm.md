@@ -5441,6 +5441,8 @@ plot_losses(epochs_tensor, tokens_seen, train_losses, validate_losses)
 
 #### 【5.3.1.1】概率采样
 
+<font color=red>torch.multinomial()函数定义：按照给定的权重随机抽样，返回抽中元素的下标（不是元素的值）</font>。权重越大，对应下标越容易被抽中。
+
 为了用一个具体的例子来说明<font color=red>概率采样</font>，让我们使用一张非常小的词汇表来简要讨论下一个 词元生成过程。
 
 【概率采样示例代码-test0503_p138_temprature_scale_background.py】
