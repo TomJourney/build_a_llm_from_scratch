@@ -6002,92 +6002,84 @@ import numpy as np
 # 把right张量返回为可训练的PyTorch参数
 def assign(left, right):
     if left.shape != right.shape:
-        raise ValueError(f"shape mismatch left.shape = {left.shape}, right.shape = {right.shape}")
+        raise ValueError(f"Shape mismatch. Left: {left.shape}, Right: {right.shape}")
     return torch.nn.Parameter(torch.tensor(right))
 
 # 把params字典中的权重加载到 DiyGPTModel 实例中
 # 把模型的位置信息和词元嵌入权重设置为params中指定的值
-def load_weights_into_gpt(diy_gpt_model, params):
-    diy_gpt_model.position_emb.weights = assign(diy_gpt_model.position_emb.weight, params['wpe'])
-    diy_gpt_model.token_emb.weights = assign(diy_gpt_model.token_emb.weight, params['wte'])
 
-    for b_index in range(len(params["blocks"])):
-        # 1 使用gpt模型参数params中注意力的注意力权重替换diy_gpt_model模型对应参数
+# gpt: diy_gpt_model, 自定义gpt模型
+# params: gpt参数
+def load_weights_into_gpt(gpt, params):
+    # 第一步：加载两个嵌入层（循环之前）， 包括 位置嵌入，词嵌入
+    gpt.position_emb.weight = assign(gpt.position_emb.weight, params["wpe"])
+    gpt.token_emb.weight = assign(gpt.token_emb.weight, params["wte"])
+
+    # 第二步：逐层加载 Transformer 块（循环内，b 是层号）
+    for b in range(len(params["blocks"])):
+        # Q、K、V 权重： 把 c_attn 的权重切成 3 份，转置后装入
         q_w, k_w, v_w = np.split(
-            (params["blocks"][b_index]["attn"]["c_attn"])["w"], 3, axis=-1
-        )
-        diy_gpt_model.transformer_blocks[b_index].attention.W_query.weight = assign(
-            diy_gpt_model.transformer_blocks[b_index].attention.W_query.weight, q_w.T
-        )
-        diy_gpt_model.transformer_blocks[b_index].attention.W_key.weight = assign(
-            diy_gpt_model.transformer_blocks[b_index].attention.W_key.weight, k_w.T
-        )
-        diy_gpt_model.transformer_blocks[b_index].attention.W_value.weight = assign(
-            diy_gpt_model.transformer_blocks[b_index].attention.W_value.weight, v_w.T
-        )
+            (params["blocks"][b]["attn"]["c_attn"])["w"], 3, axis=-1)
+        gpt.transformer_blocks[b].attention.W_query.weight = assign(
+            gpt.transformer_blocks[b].attention.W_query.weight, q_w.T)
+        gpt.transformer_blocks[b].attention.W_key.weight = assign(
+            gpt.transformer_blocks[b].attention.W_key.weight, k_w.T)
+        gpt.transformer_blocks[b].attention.W_value.weight = assign(
+            gpt.transformer_blocks[b].attention.W_value.weight, v_w.T)
 
-        # 2 使用gpt模型参数params中注意力的偏置权重替换diy_gpt_model模型对应参数
+        # Q、K、V 偏置： 同样切成 3 份，一维数组无需转置
         q_b, k_b, v_b = np.split(
-            (params["blocks"][b_index]["attn"]["c_attn"])["b"], 3, axis=-1
-        )
-        diy_gpt_model.transformer_blocks[b_index].attention.W_query.bias = assign(
-            diy_gpt_model.transformer_blocks[b_index].attention.W_query.bias, q_b
-        )
-        diy_gpt_model.transformer_blocks[b_index].attention.W_key.bias = assign(
-            diy_gpt_model.transformer_blocks[b_index].attention.W_key.bias, k_b
-        )
-        diy_gpt_model.transformer_blocks[b_index].attention.W_value.bias = assign(
-            diy_gpt_model.transformer_blocks[b_index].attention.W_value.bias, v_b
-        )
+            (params["blocks"][b]["attn"]["c_attn"])["b"], 3, axis=-1)
+        gpt.transformer_blocks[b].attention.W_query.bias = assign(
+            gpt.transformer_blocks[b].attention.W_query.bias, q_b)
+        gpt.transformer_blocks[b].attention.W_key.bias = assign(
+            gpt.transformer_blocks[b].attention.W_key.bias, k_b)
+        gpt.transformer_blocks[b].attention.W_value.bias = assign(
+            gpt.transformer_blocks[b].attention.W_value.bias, v_b)
 
-        # 3 使用gpt模型参数params中注意力的投影层权重替换diy_gpt_model模型对应参数
-        diy_gpt_model.transformer_blocks[b_index].attention.out_proj.weight = assign(
-            diy_gpt_model.transformer_blocks[b_index].attention.out_proj.weight,
-            params["blocks"][b_index]["attn"]["c_proj"]["w"].T
-        )
-        diy_gpt_model.transformer_blocks[b_index].attention.out_proj.bias = assign(
-            diy_gpt_model.transformer_blocks[b_index].attention.out_proj.bias,
-            params["blocks"][b_index]["attn"]["c_proj"]["b"]
-        )
-        diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[0].weight = assign(
-            diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[0].weight,
-            params["blocks"][b_index]["mlp"]["c_fc"]["w"].T
-        )
+        # out_proj： 装入注意力的输出投影
+        gpt.transformer_blocks[b].attention.out_proj.weight = assign(
+            gpt.transformer_blocks[b].attention.out_proj.weight,
+            params["blocks"][b]["attn"]["c_proj"]["w"].T)
+        gpt.transformer_blocks[b].attention.out_proj.bias = assign(
+            gpt.transformer_blocks[b].attention.out_proj.bias,
+            params["blocks"][b]["attn"]["c_proj"]["b"])
 
-        # 4 使用gpt模型参数params中权重替换diy_gpt_model模型对应参数
-        diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[0].bias = assign(
-            diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[0].bias,
-            params["blocks"][b_index]["mlp"]["c_fc"]["b"]
-        )
-        diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[2].weight = assign(
-            diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[2].weight,
-            params["blocks"][b_index]["mlp"]["c_proj"]["w"].T
-        )
-        diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[2].bias = assign(
-            diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[2].bias,
-            params["blocks"][b_index]["mlp"]["c_proj"]["b"]
-        )
+        # layers[0]、layers[2]： 装入前馈网络的两个线性层（layers[1] 是 GELU 激活函数，没有参数）
+        gpt.transformer_blocks[b].feed_forward.layers[0].weight = assign(
+            gpt.transformer_blocks[b].feed_forward.layers[0].weight,
+            params["blocks"][b]["mlp"]["c_fc"]["w"].T)
+        gpt.transformer_blocks[b].feed_forward.layers[0].bias = assign(
+            gpt.transformer_blocks[b].feed_forward.layers[0].bias,
+            params["blocks"][b]["mlp"]["c_fc"]["b"])
+        gpt.transformer_blocks[b].feed_forward.layers[2].weight = assign(
+            gpt.transformer_blocks[b].feed_forward.layers[2].weight,
+            params["blocks"][b]["mlp"]["c_proj"]["w"].T)
+        gpt.transformer_blocks[b].feed_forward.layers[2].bias = assign(
+            gpt.transformer_blocks[b].feed_forward.layers[2].bias,
+            params["blocks"][b]["mlp"]["c_proj"]["b"])
 
-        # 5 使用gpt模型参数params中归一化参数替换diy_gpt_model模型对应参数
-        diy_gpt_model.transformer_blocks[b_index].layer_norm1.scale = assign(
-            diy_gpt_model.transformer_blocks[b_index].layer_norm1.scale,
-            params["blocks"][b_index]["ln_1"]["g"]
-        )
-        diy_gpt_model.transformer_blocks[b_index].layer_norm1.shift = assign(
-            diy_gpt_model.transformer_blocks[b_index].layer_norm1.shift,
-            params["blocks"][b_index]["ln_1"]["b"]
-        )
-        diy_gpt_model.transformer_blocks[b_index].layer_norm2.scale = assign(
-            diy_gpt_model.transformer_blocks[b_index].layer_norm2.scale,
-            params["blocks"][b_index]["ln_2"]["g"]
-        )
-        diy_gpt_model.transformer_blocks[b_index].layer_norm2.shift = assign(
-            diy_gpt_model.transformer_blocks[b_index].layer_norm2.shift,
-            params["blocks"][b_index]["ln_2"]["b"]
-        )
-        diy_gpt_model.final_norm.scale = assign(diy_gpt_model.final_norm.scale, params["g"])
-        diy_gpt_model.final_norm.shift = assign(diy_gpt_model.final_norm.shift, params["b"])
-        diy_gpt_model.out_head.weight = assign(diy_gpt_model.out_head.weight, params["wte"])
+        # layer_norm1、layer_norm2： 装入缩放g 和 平移b
+        gpt.transformer_blocks[b].layer_norm1.scale = assign(
+            gpt.transformer_blocks[b].layer_norm1.scale,
+            params["blocks"][b]["ln_1"]["g"])
+        gpt.transformer_blocks[b].layer_norm1.shift = assign(
+            gpt.transformer_blocks[b].layer_norm1.shift,
+            params["blocks"][b]["ln_1"]["b"])
+        gpt.transformer_blocks[b].layer_norm2.scale = assign(
+            gpt.transformer_blocks[b].layer_norm2.scale,
+            params["blocks"][b]["ln_2"]["g"])
+        gpt.transformer_blocks[b].layer_norm2.shift = assign(
+            gpt.transformer_blocks[b].layer_norm2.shift,
+            params["blocks"][b]["ln_2"]["b"])
+
+    # 第三步：加载输出部分（循环之后）
+    #   最后的层归一化： final_norm
+    #   输出层 out_head，复用词嵌入wte，这叫权重共享（weight tying）
+    gpt.final_norm.scale = assign(gpt.final_norm.scale, params["g"])
+    gpt.final_norm.shift = assign(gpt.final_norm.shift, params["b"])
+    gpt.out_head.weight = assign(gpt.out_head.weight, params["wte"])
+
 ```
 
 【测试用例-将 OpenAI 的权重加载到 GPT 模型代码中】
@@ -6167,6 +6159,68 @@ print("生成的新文本 = ", token_ids_to_text(token_ids, tokenizer))
 # What makes us want to be on top of that?
 
 ```
+
+【代码解说】
+
+- 可以确信已经正确加载了模型权重，因为模型能够生成连贯的文本。
+- 在接下来的章节中，<font color=red>我们将进一步使用这个预训练模型，并对其进行 微调，以分类文本和遵循指令</font>。
+
+<br>
+
+---
+
+# 【6】针对分类的微调
+
+<font color=red>在本章中，我们将通过在特定目标任务（如文本分类） 上微调大语言模型，来实践之前的学习成果</font>。我们研究的具体示例是将文本消息分类为“垃圾消 息”或“非垃圾消息”。图 6-1 展示了<font color=red>微调大语言模型的两种主要方式</font>：用于分类的微调（第(8) 步）和用于执行指令的微调（第(9)步）。
+
+![image-20270102203641412](../study-note/pic/0601.png)
+
+## 【6.1】基于类型的微调
+
+微调语言模型最常见的方法是指令微调和分类微调。
+
+- <font color=red>指令微调定义：</font> 使用特定的指令数据对一组任务进行训练的微调方式，以提高语言模型理解和执行自然语言提示词中描述的任务的能力，如图 6-2 所示。
+  - <font color=red>指令微调的优点：</font>  与图 6-3 中描述的分类微调模型相比，经过指令微调的模型通常能够执行更广泛的任务。
+- <font color=red>分类微调定义：</font>  模型被训练来识别一组特定的类别标签的微调方式，比如在消息中过滤“垃圾消息”和“非垃圾消息”。
+  - <font color=red>分类微调缺点</font>：经过分类微调的模型只能预测它在训练过程中遇到的类别。例如，它可以判断某 条内容是“垃圾消息”还是“非垃圾消息”，如图 6-3 所示，但它不能对输入文本进行其他分析 或说明。
+
+![image-20270102203758838](../study-note/pic/0602.png)
+
+![image-20270102204131210](../study-note/pic/0603.png)
+
+分类微调与指令微调比对：我 们可以将分类微调模型视为高度专业化的模型。一般来说，开发一个专业化的分类模型比开发在多种 任务中表现良好的通用模型更简单。
+
+### 【6.1.1】选择正确的微调方法
+
+1)指令微调：
+
+- <font color=red>应用场景：指令微调提升了模型基于特定用户指令理解和生成响应的能力。指令微调最适合处理需 要应对多种任务的模型，这些任务依赖于复杂的用户指令。通过指令微调，可以提升模型的 灵活性和交互质量。</font> 
+- 微调成本：指令微调更具通用性，但它需要更大的数据集和更多的计算资源来开发精通多种任 务的模型
+
+2)分类微调：
+
+- <font color=red> 应用场景：更适合需要将数据精确分类为预定义类别的任务，比如情感分析或垃圾消息检测； 分类任务的例子不仅限于大语言模型和电子邮件过滤，还包括从图像中识别不同的植物种类，将 新闻文章分类为体育、政治、科技等主题，以及在医学影像中区分良性肿瘤和恶性肿瘤。</font>
+- 微调成本：分类微调所需的数据和计算资源较少，但它的应用范围局限于模型所训练的特定类别。
+
+<br>
+
+---
+
+## 【6.2】准备数据集
+
+我们将对之前构建并预训练的 GPT 模型进行修改和分类微调。
+
+首先，我们将下载并准备数 据集，如图 6-4 中突出显示的部分所示。
+
+
+
+
+
+
+
+
+
+
 
 
 
