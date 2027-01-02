@@ -2,12 +2,8 @@ from pathlib import Path
 
 import pandas as pd
 
-# 下载并解压数据集
-url = "https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip"
-print("下载并解压数据集完成")
-
 # 加载数据集
-data_file_path = Path("dataset") / "SMSSpamCollection.tsv"
+data_file_path = Path("sms_spam_collection") / "SMSSpamCollection.tsv"
 df = pd.read_csv(
     data_file_path, sep="\t", header=None, names=["Label", "Text"]
 )
