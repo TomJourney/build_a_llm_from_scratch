@@ -5757,9 +5757,223 @@ print("生成结果， text_generate_result = ", text_generate_result)
 # text_generate_result =  Every effort moves youEveryiliaralso stabbed OrleansAllowsean 52anche crime winter unbeaten quoteembedreportprint earning
 ```
 
+<br>
 
+## 【5.4】使用Pytorch加载和保存模型权重 
 
+接下来，我们会<font color=red>讨论如何保存和加载预训练模型</font>，如图 5-16 所示。稍后，我们将从 OpenAI 加载一个功能更强大的预训练 GPT 模型到 GPTModel 实例中。
 
+![image-20270102082442561](../study-note/pic/0516.png)
+
+幸运的是，保存 PyTorch 模型相对比较简单。<font color=red>推荐使用 torch.save 函数保存模型的 state_dict，即将每个层映射到其参数的字典</font>：
+
+【test0504_p144_save_model_weight.py-保存模型权重】
+
+```python
+print("\n\n=== step1：保存模型权重，推荐使用torch.save保存模型的state_dict")
+torch.save(diy_gpt_model.state_dict(), "diy_gpt_model_weights.pth")
+# diy_gpt_model.pth是保存state_dict的文件名，其中 pth是PyTorch文件的扩展名
+```
+
+在通过 state_dict 保存模型权重之后，可以将模型权重加载到一个新的 GPTModel 模型 实例中：
+
+```python
+print("\n\n=== step2：加载模型权重，使用torch.load()")
+loaded_diy_gpt_model = DiyGPTModel(GPT_CONFIG_124M)
+loaded_diy_gpt_model.load_state_dict(torch.load("diy_gpt_model_weights.pth", map_location=device))
+# loaded_diy_gpt_model.eval() 把模型切换为推断模式 ，这会禁用模型的dropout层
+loaded_diy_gpt_model.eval()
+```
+
+<br>
+
+<font color=red>仅保存模型参权重的缺点：</font> 像 AdamW 这样的自适应优化器可以为每个模型权重存储额外的参数。<font color=red>AdamW 可以使用历 史数据动态地调整每个模型参数的学习率。如果没有它，那么优化器就会重置，模型可能学习效 果不佳，甚至无法正确收敛</font>，这意味着模型将失去生成连贯文本的能力。
+
+<font color=red>解决方法：</font>  可以使用 torch.save 保存模型和优化器的 state_dict 内容； 
+
+<br>
+
+### 【5.4.1】保存模型权重与优化器使用的维每个模型权重存储的额外参数
+
+```python
+# 像 AdamW这样的自适应优化器可以为每个模型权重存储额外的参数
+# AdamW可以使用历史数据动态调整每个模型参数的学习率，如果没有它，优化器就会被重置，模型学习效果可能不佳
+
+# 使用AdamW优化器和train_model_simple函数，对模型实例diy_gpt_model进行10轮训练
+# .parameters()方法返回模型的所有可训练权重参数
+optimizer = torch.optim.AdamW(
+    diy_gpt_model.parameters(), lr=0.0004, weight_decay=0.1)
+print("\n\n=== step3：使用torch.save()保存模型和优化器的state_dict内容")
+torch.save({
+        "model_state_dict": diy_gpt_model.state_dict(),
+        "optimizer_state_dict": optimizer.state_dict()
+    },
+    "model_and_optimizer_weights.pth"
+)
+```
+
+### 【5.4.2】基于保存的参数恢复模型和优化器的状态
+
+先使用 torch.load 加载保存的数据，再使用 load_state_dict 方法来恢复模型 和优化器的状态。 
+
+```python
+print("\n\n=== step4：使用torch.load()加载保存的数据，再使用 load_state_dict恢复模型和优化器的状态")
+checkpoint = torch.load("model_and_optimizer_weights.pth", map_location=device)
+diy_gpt_model2 = DiyGPTModel(GPT_CONFIG_124M)
+# 恢复模型权重
+diy_gpt_model2.load_state_dict(checkpoint["model_state_dict"])
+# 创建优化器
+loaded_optimizer = torch.optim.AdamW(diy_gpt_model2.parameters(), lr=5e-4, weight_decay=0.1)
+# 恢复优化器权重
+loaded_optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+# 执行训练 
+diy_gpt_model2.train()
+```
+
+<br>
+
+## 【5.5】从OpenAI加载预训练权重 
+
+概述：OpenAI 公开分享了它们的 GPT-2 模型的权重，从而省去了我们自己在大型语料 库上重新训练模型所需投入的数万到数十万美元。因此，<font color=red>我们可以将这些权重加载到 GPTModel 类中，并使用该模型进行文本生成</font>。
+
+<font color=red>权重定义：</font> 指存储在 PyTorch 的 Linear 层和 Embedding 层的.weight 属性中的权重参数。前面在训练模型时，我们通过 model.parameters()访问过 它们。在第 6 章中，我们将重用这些预训练权重来对模型进行微调，以完成文本分类任务，并按照类似 ChatGPT 的指令进行操作。
+
+### 【5.5.1】下载GPT-2模型权重到python本地
+
+<font color=red>可以按如下方式从 gpt_download.py 文件中导入 download_and_load_gpt2 函数</font>， 这将加载 GPT-2 架构设置（settings）和权重参数（params）到 Python 会话中：
+
+【test0505_p146_download_and_import_openai_gpt2.py】
+
+```python
+import urllib.request
+from gpt_download import download_and_load_gpt2
+
+# 下载加载gpt-2架构设置与权重参数的python模块（本书作者提供）
+# print("\n step1：下载gpt-download.py")
+# url = "https://raw.githubusercontent.com/rasbt/LLMs-from-scratch/main/ch05/01_main-chapter-code/gpt_download.py"
+# filename = url.split("/")[-1]
+# urllib.request.urlretrieve(url, filename)
+
+# 从gpt-download.py中 导入 download_and_load_gpt2函数
+print("\n step2：使用 download_and_load_gpt2函数 加载gpt-2架构设置和权重参数到python会话中")
+gpt2_settings, gpt2_params = download_and_load_gpt2(
+    model_size="124M", models_dir="gpt2", is_download=False
+)
+# 执行上述代码-download_and_load_gpt2 函数， 将下载参数量为1.24亿的GPT-2模型的7个文件
+print("\n=== 执行上述代码-download_and_load_gpt2函数， 将下载参数量为1.24亿的GPT-2模型的7个文件，， 下载完成")
+```
+
+【代码解说】
+
+![image-20270102110333547](../study-note/pic/0516_p146.png)
+
+【打印GPT-2模型参数】
+
+```python
+# 打印download_and_load_gpt2函数 加载gpt-2架构设置和权重参数
+print("gpt2_settings = ", gpt2_settings)
+print("gpt2_params = ", gpt2_params)
+# settings =  {'n_vocab': 50257, 'n_ctx': 1024, 'n_embd': 768, 'n_head': 12, 'n_layer': 12}
+
+# params =  {'blocks': [{'attn': {'c_attn': {'b': array([ 0.48033914, -0.5254326 , -0.42926455, ...,  0.01257301,
+#        -0.04987717,  0.00324764], dtype=float32), 'w': array([[-0.4738484 , -0.26136586, -0.09780374, ...,  0.05132535,
+#         -0.0584389 ,  0.02499568] .....
+
+print("gpt2_params.keys() = ", gpt2_params.keys())
+print("gpt2_params[\"wte\"]", gpt2_params["wte"])
+# gpt2_params.keys() =  dict_keys(['blocks', 'b', 'g', 'wpe', 'wte'])
+
+# gpt2_params["wte"] [[-0.11010301 -0.03926672  0.03310751 ... -0.1363697   0.01506208
+#    0.04531523]
+#  [ 0.04034033 -0.04861503  0.04624869 ...  0.08605453  0.00253983
+#    0.04318958]
+#  [-0.12746179  0.04793796  0.18410145 ...  0.08991534 -0.12972379
+#   -0.08785918]
+#  ...
+#  [-0.04453601 -0.05483596  0.01225674 ...  0.10435229  0.09783269
+#   -0.06952604]
+#  [ 0.1860082   0.01665728  0.04611587 ... -0.09625227  0.07847701
+#   -0.02245961]
+#  [ 0.05135201 -0.02768905  0.0499369  ...  0.00704835  0.15519823
+#    0.12067825]]
+```
+
+【代码说明】
+
+- <font color=red>settings 和 params 都是 Python 字典</font>。
+
+  - settings 字典存储了大语言模型架构的设置，类似于 我们手动定义的 GPT_CONFIG_124M。
+
+  - params 字典包含实际的权重张量。请注意，我们只打印 了字典的键，因为打印权重内容会占用太多屏幕空间。
+
+我们通过 download_and_load_gpt2(model_size="124M", ...)设置下载并加载了最小的 GPT-2 模型的权重。 
+
+<font color=red>OpenAI 还提供了更大的模型（参数量分别为 3.55 亿、7.74 亿和 15.58 亿）的权重。</font> 如图 5-17 所示，这些不同大小的 GPT 模型的整体架构是相同的，只是不同的架构元素重复的次数不同， 嵌入尺寸也不同。本章的剩余代码也适用于这些更大的模型。
+
+![image-20270102111440749](../study-note/pic/0517.png)
+
+### 【5.5.2】从本地加载GPT-2模型权重到GPTModel类
+
+在将 GPT-2 模型的权重加载到 Python 后，仍然需要将它们从 settings 字典和 params 字 典转移到我们的 GPTModel 实例中。
+
+【应用GPT-2模型参数到DiyGPTModel-test0505_p148_diy_gpt_model_based_gpt2_setting_and_params_main.py】
+
+```python
+import torch.nn
+
+from gpt_download import download_and_load_gpt2
+from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
+# 应用GPT-2模型参数到DiyGPTModel
+
+# 通过download_and_load_gpt2函数导入
+print("\n step2：使用 download_and_load_gpt2函数 加载gpt-2架构设置和权重参数到python会话中")
+gpt2_settings, gpt2_params = download_and_load_gpt2(
+    model_size="124M", models_dir="gpt2", is_download=False
+)
+
+print("\n\n===使用python字典指定gpt模型的配置")
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,
+    "context_length": 256,
+    "emb_dim": 768,
+    "n_heads": 12,
+    "n_layers": 12,
+    "drop_rate": 0.1,
+    "qkv_bias": False
+}
+
+# 不同大小的GPT2大模型的参数量从1.24亿到15.58亿不等。
+# 核心架构相同，唯一区别是嵌入层大小-emb_dim， 以及诸如注意力头-n_heads， Transformer块的重复次数-n_layers不同
+# 字典保存不同模型尺寸的GPT模型参数
+gpt2_model_configs = {
+    "gpt2-small (124M)": {"emb_dim": 768, "n_layers": 12, "n_heads": 12},
+    "gpt2-medium (355M)": {"emb_dim": 1024, "n_layers": 24, "n_heads": 16},
+    "gpt2-large (744M)": {"emb_dim": 1280, "n_layers": 36, "n_heads": 20},
+    "gpt2-xl (1558M)": {"emb_dim": 1600, "n_layers": 48, "n_heads": 25}
+}
+# 选择gpt2-small模型参数
+model_name = "gpt2-small (124M)"
+NEW_CONFIG = GPT_CONFIG_124M.copy()
+NEW_CONFIG.update(gpt2_model_configs[model_name])
+# OpenAI的原始GPT-2模型使用1024个词元长度进行训练
+NEW_CONFIG.update({"context_length": 1024})
+# OpenAI在多头注意力模块的线性层中使用偏置向量实现查询矩阵，键矩阵和值矩阵的计算
+NEW_CONFIG.update({"qkv_bias": True})
+
+# 创建diy大模型实例
+diy_gpt_model_based_gpts_config = DiyGPTModel(NEW_CONFIG)
+diy_gpt_model_based_gpts_config.eval()
+
+# GPT模型实例使用随机权重初始化，所以最后一步，我们需要用gpt2模型的权重覆盖随机权重
+```
+
+<br>
+
+#### 【5.5.2.1】将 OpenAI 的权重加载到 GPT 模型代码中
+
+默认情况下，GPTModel 实例使用随机权重初始化以进行预训练。<font color=red>使用 OpenAI 的模型权重的最 后一步是用加载到 params 字典中的权重覆盖这些随机权重 </font>。
+
+【test0505_p148_load_gpt2_params_to_diy_gpt_model_module.py】
 
 
 

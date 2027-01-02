@@ -7,8 +7,7 @@ from src.chapter05.test0501_p119_text_to_token_transfer_util_module import text_
 from src.chapter05.test0503_p142_modify_text_generate_function import based_temperature_topk_generate_text_simple
 from src.chapter05.test0505_p148_load_gpt2_params_to_diy_gpt_model_module import load_weights_into_gpt
 
-# 应用GPT-2模型参数到DiyGPTModel
-
+# [测试用例： 将 OpenAI 的权重加载到 GPT 模型代码中]
 # 通过download_and_load_gpt2函数导入
 print("\n step2：使用 download_and_load_gpt2函数 加载gpt-2架构设置和权重参数到python会话中")
 gpt2_settings, gpt2_params = download_and_load_gpt2(

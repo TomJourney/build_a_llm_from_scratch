@@ -1,7 +1,7 @@
 import torch.nn
 import numpy as np
 
-
+# [将 OpenAI 的权重加载到 GPT 模型代码中]
 # 把right张量返回为可训练的PyTorch参数
 def assign(left, right):
     if left.shape != right.shape:
