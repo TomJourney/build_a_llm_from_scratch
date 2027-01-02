@@ -1,7 +1,7 @@
 import torch
 
 
-# 基于温度缩放与Top-k采样修改文本生成函数-generate_text_simple()
+# 基于Top-k采样与温度缩放的文本生成函数-generate_text_simple()
 # 生成文本（index_array是当前文本的索引数组，形状为(batch, n_tokens)）
 def based_temperature_topk_generate_text_simple(gpt_model, index_array, max_new_tokens, context_size, temperature=0.0,
                                                 top_k=None, eos_id=None):
@@ -14,7 +14,7 @@ def based_temperature_topk_generate_text_simple(gpt_model, index_array, max_new_
         # 只关注最后一个输出的内容，因为形状会从 (batch, n_token, vocab_size) 变为 (batch, vocab_size)
         logits = logits[:, -1, :]
 
-        # 使用top-k采样筛选logits
+        # 步骤1：先使用top-k采样筛选logits
         if top_k is not None:
             # 选择概率最高的k个元素， 概率从高到低排序，最后一个元素是对小概率
             top_logits, _ = torch.topk(logits, top_k)
@@ -26,10 +26,11 @@ def based_temperature_topk_generate_text_simple(gpt_model, index_array, max_new_
                 torch.tensor(float('-inf')).to(logits.device),
                 logits
             )
-        # 使用温度缩放
+
+        # 步骤2：使用温度缩放和 multinomial 函数进行概率采样
         if temperature > 0.0:
             logits = logits / temperature
-            probabilities = torch.softmax(logits, dim=-1)
+            probabilities = torch.softmax(logits, dim=-1) # 归一化，概率化
             index_next = torch.multinomial(probabilities, num_samples=1)
         # 当禁用温度缩放时，则执行贪心解码，选取下一个词元
         else:

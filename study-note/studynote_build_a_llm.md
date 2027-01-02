@@ -5273,7 +5273,7 @@ def generate_and_print_sample(diy_gpt_model, tokenizer, device, start_context):
 
 #### 【5.2.2.5】验证预训练大模型的主函数 
 
-让我们通过使用之前定义的 AdamW优化器和 train_model_simple 函数，对一个 GPTModel 实例进行 10 轮的训练，来看看这一切是如何运作的：
+让我们通过使用之前定义的 AdamW 优化器和 train_model_simple 函数，对一个 GPTModel 实例进行 10 轮的训练，来看看这一切是如何运作的：
 
 【test0502_p133_train_model_module_main.py】
 
@@ -5389,7 +5389,7 @@ train_losses, validate_losses, tokens_seen = train_model_simple(
 
 在更详细地讨论验证集损失之前，让我们创建一张简单的图表，<font color=red>比对训练集和验证集随训练轮次的损失变化，观察模型训练效果</font>。 
 
-【test0502_p135_train_model_train_loss_validate_loss_plot_main.py】
+【 test0502_p135_train_model_train_loss_validate_loss_plot_main.py 】
 
 ```python
 # 生成训练集与验证集随轮次的损失变化图
@@ -5660,11 +5660,102 @@ print("topk_probabilities = ", topk_probabilities)
 
 ### 【5.3.3】修改文本生成函数 
 
-让我们结合温度放缩和 Top-k 采样修改之前用于通过大语言模型生成文本的 generate_ text_simple 函数，从而创建一个新的 generate 函数，如下。
+<font color=red>让我们结合温度放缩和 Top-k 采样</font>修改之前用于通过大语言模型生成文本的 generate_ text_simple 函数，从而创建一个新的 generate 函数，如下。
+
+【test0503_p142_modify_text_generate_function.py-基于Top-k采样与温度缩放的文本生成函数】
+
+```python
+import torch
 
 
+# 基于Top-k采样与温度缩放的文本生成函数-generate_text_simple()
+# 生成文本（index_array是当前文本的索引数组，形状为(batch, n_tokens)）
+def based_temperature_topk_generate_text_simple(gpt_model, index_array, max_new_tokens, context_size, temperature=0.0,
+                                                top_k=None, eos_id=None):
+    for _ in range(max_new_tokens):
+        # 把当前文本截断至支持的长度。若大模型仅支持5个词元，但输入文本长度为10，则只有最后5个词元被用作输入文本
+        sub_input_index_array = index_array[:, -context_size:]
+        with torch.no_grad():
+            logits = gpt_model(sub_input_index_array)
 
+        # 只关注最后一个输出的内容，因为形状会从 (batch, n_token, vocab_size) 变为 (batch, vocab_size)
+        logits = logits[:, -1, :]
 
+        # 步骤1：先使用top-k采样筛选logits
+        if top_k is not None:
+            # 选择概率最高的k个元素， 概率从高到低排序，最后一个元素是对小概率
+            top_logits, _ = torch.topk(logits, top_k)
+
+            # 取出最小概率，把 logits中小于最小概率的元素设置为负负穷大-inf
+            min_value = top_logits[:, -1]
+            logits = torch.where(
+                logits < min_value,
+                torch.tensor(float('-inf')).to(logits.device),
+                logits
+            )
+
+        # 步骤2：使用温度缩放和 multinomial 函数进行概率采样
+        if temperature > 0.0:
+            logits = logits / temperature
+            probabilities = torch.softmax(logits, dim=-1) # 归一化，概率化
+            index_next = torch.multinomial(probabilities, num_samples=1)
+        # 当禁用温度缩放时，则执行贪心解码，选取下一个词元
+        else:
+            index_next = torch.argmax(logits, dim=-1, keepdim=True)
+        if index_next == eos_id:
+            break
+        index_array = torch.cat((index_array, index_next), dim=1)
+    return index_array
+```
+
+【测试用例-test0503_p142_modify_text_generate_function_main.py】
+
+```python
+import tiktoken
+import torch
+
+from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
+from src.chapter05.test0501_p119_text_to_token_transfer_util_module import text_to_tokens_ids, token_ids_to_text
+from src.chapter05.test0503_p142_modify_text_generate_function import based_temperature_topk_generate_text_simple
+
+print("\n\n===使用python字典指定gpt模型的配置")
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,
+    "context_length": 256,
+    "emb_dim": 768,
+    "n_heads": 12,
+    "n_layers": 12,
+    "drop_rate": 0.1,
+    "qkv_bias": False
+}
+
+# 实例化gpt模型（使用自定义GPT模型）
+torch.manual_seed(123)
+# 创建自定义gpt模型实例
+diy_gpt_model = DiyGPTModel(GPT_CONFIG_124M)
+
+# 获取分词器
+tokenizer = tiktoken.get_encoding("gpt2")
+
+# 设置设备为cpu
+diy_gpt_model.to("cpu")
+# 设置为评估模型，以便关闭如dropout之类的随机组件
+diy_gpt_model.eval()
+
+print("\n\n=== 应用基于温度缩放与Top-k采样的文本生成函数生成文本")
+torch.manual_seed(123)
+token_ids = based_temperature_topk_generate_text_simple(
+    gpt_model=diy_gpt_model,
+    index_array=text_to_tokens_ids("Every effort moves you", tokenizer),
+    max_new_tokens=15,
+    context_size=GPT_CONFIG_124M["context_length"],
+    top_k=25,
+    temperature=1.4
+)
+text_generate_result = token_ids_to_text(token_ids, tokenizer)
+print("生成结果， text_generate_result = ", text_generate_result)
+# text_generate_result =  Every effort moves youEveryiliaralso stabbed OrleansAllowsean 52anche crime winter unbeaten quoteembedreportprint earning
+```
 
 
 
