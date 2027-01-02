@@ -5,12 +5,8 @@ import pandas as pd
 from src.chapter06.test0602_p157_create_balance_dataset_module import create_balanced_dataset
 from src.chapter06.test0602_p158_split_dataset_module import random_split
 
-# 下载并解压数据集
-url = "https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip"
-print("下载并解压数据集完成")
-
-# 加载数据集
-data_file_path = Path("dataset") / "SMSSpamCollection.tsv"
+# 加载下载的数据集到 pandas
+data_file_path = Path("sms_spam_collection") / "SMSSpamCollection.tsv"
 df = pd.read_csv(
     data_file_path, sep="\t", header=None, names=["Label", "Text"]
 )

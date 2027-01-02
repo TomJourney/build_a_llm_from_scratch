@@ -6332,9 +6332,20 @@ print("balanced_df = \n", balanced_df["Label"].value_counts())
 # Name: count, dtype: int64
 ```
 
+【代码解说】
 
+- 在执行上述代码以平衡数据集之后，可以看到垃圾消息和非垃圾消息的数量已经相等；
+- 现在，将“string”类别标签"ham"和"spam"分别转换为整数类别标签 0 和 1：
 
+```python
+balanced_df["Label"] = balanced_df["Label"].map({"ham": 0, "spam": 1})
+```
 
+<br>
+
+### 【6.2.4】划分数据集
+
+<font color=red>创建一个 random_split 函数，将数据集分成 3 部分：70% 用于训练，10%用于验证，20%用于测试。</font>（这些比例在机器学习中很常见，用于训练、调整和评 估模型。）
 
 
 
