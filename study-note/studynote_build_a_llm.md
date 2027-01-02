@@ -5863,9 +5863,28 @@ gpt2_settings, gpt2_params = download_and_load_gpt2(
 print("\n=== 执行上述代码-download_and_load_gpt2函数， 将下载参数量为1.24亿的GPT-2模型的7个文件，， 下载完成")
 ```
 
+【下载进度】
+
+```python
+# step2：使用 download_and_load_gpt2函数 加载gpt-2架构设置和权重参数到python会话中
+# checkpoint: 100%|██████████| 77.0/77.0 [00:00<00:00, 69.5kiB/s]
+# encoder.json: 100%|██████████| 1.04M/1.04M [00:02<00:00, 515kiB/s]
+# hparams.json: 100%|██████████| 90.0/90.0 [00:00<00:00, 48.6kiB/s]
+# model.ckpt.data-00000-of-00001: 100%|██████████| 498M/498M [01:08<00:00, 7.24MiB/s]
+# model.ckpt.index: 100%|██████████| 5.21k/5.21k [00:00<00:00, 1.71MiB/s]
+# model.ckpt.meta: 100%|██████████| 471k/471k [00:01<00:00, 382kiB/s]
+# vocab.bpe: 100%|██████████| 456k/456k [00:00<00:00, 576kiB/s]
+```
+
 【代码解说】
 
+
+
 ![image-20270102110333547](../study-note/pic/0516_p146.png)
+
+gpt2参数与模型权重下载到本地结果，如下： 
+
+![image-20270102114618982](../study-note/pic/0516_p146b.png)
 
 【打印GPT-2模型参数】
 
@@ -5975,7 +5994,176 @@ diy_gpt_model_based_gpts_config.eval()
 
 【test0505_p148_load_gpt2_params_to_diy_gpt_model_module.py】
 
+```python
+import torch.nn
+import numpy as np
 
+# [将 OpenAI 的权重加载到 GPT 模型代码中]
+# 把right张量返回为可训练的PyTorch参数
+def assign(left, right):
+    if left.shape != right.shape:
+        raise ValueError(f"shape mismatch left.shape = {left.shape}, right.shape = {right.shape}")
+    return torch.nn.Parameter(torch.tensor(right))
+
+# 把params字典中的权重加载到 DiyGPTModel 实例中
+# 把模型的位置信息和词元嵌入权重设置为params中指定的值
+def load_weights_into_gpt(diy_gpt_model, params):
+    diy_gpt_model.position_emb.weights = assign(diy_gpt_model.position_emb.weight, params['wpe'])
+    diy_gpt_model.token_emb.weights = assign(diy_gpt_model.token_emb.weight, params['wte'])
+
+    for b_index in range(len(params["blocks"])):
+        # 1 使用gpt模型参数params中注意力的注意力权重替换diy_gpt_model模型对应参数
+        q_w, k_w, v_w = np.split(
+            (params["blocks"][b_index]["attn"]["c_attn"])["w"], 3, axis=-1
+        )
+        diy_gpt_model.transformer_blocks[b_index].attention.W_query.weight = assign(
+            diy_gpt_model.transformer_blocks[b_index].attention.W_query.weight, q_w.T
+        )
+        diy_gpt_model.transformer_blocks[b_index].attention.W_key.weight = assign(
+            diy_gpt_model.transformer_blocks[b_index].attention.W_key.weight, k_w.T
+        )
+        diy_gpt_model.transformer_blocks[b_index].attention.W_value.weight = assign(
+            diy_gpt_model.transformer_blocks[b_index].attention.W_value.weight, v_w.T
+        )
+
+        # 2 使用gpt模型参数params中注意力的偏置权重替换diy_gpt_model模型对应参数
+        q_b, k_b, v_b = np.split(
+            (params["blocks"][b_index]["attn"]["c_attn"])["b"], 3, axis=-1
+        )
+        diy_gpt_model.transformer_blocks[b_index].attention.W_query.bias = assign(
+            diy_gpt_model.transformer_blocks[b_index].attention.W_query.bias, q_b
+        )
+        diy_gpt_model.transformer_blocks[b_index].attention.W_key.bias = assign(
+            diy_gpt_model.transformer_blocks[b_index].attention.W_key.bias, k_b
+        )
+        diy_gpt_model.transformer_blocks[b_index].attention.W_value.bias = assign(
+            diy_gpt_model.transformer_blocks[b_index].attention.W_value.bias, v_b
+        )
+
+        # 3 使用gpt模型参数params中注意力的投影层权重替换diy_gpt_model模型对应参数
+        diy_gpt_model.transformer_blocks[b_index].attention.out_proj.weight = assign(
+            diy_gpt_model.transformer_blocks[b_index].attention.out_proj.weight,
+            params["blocks"][b_index]["attn"]["c_proj"]["w"].T
+        )
+        diy_gpt_model.transformer_blocks[b_index].attention.out_proj.bias = assign(
+            diy_gpt_model.transformer_blocks[b_index].attention.out_proj.bias,
+            params["blocks"][b_index]["attn"]["c_proj"]["b"]
+        )
+        diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[0].weight = assign(
+            diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[0].weight,
+            params["blocks"][b_index]["mlp"]["c_fc"]["w"].T
+        )
+
+        # 4 使用gpt模型参数params中权重替换diy_gpt_model模型对应参数
+        diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[0].bias = assign(
+            diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[0].bias,
+            params["blocks"][b_index]["mlp"]["c_fc"]["b"]
+        )
+        diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[2].weight = assign(
+            diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[2].weight,
+            params["blocks"][b_index]["mlp"]["c_proj"]["w"].T
+        )
+        diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[2].bias = assign(
+            diy_gpt_model.transformer_blocks[b_index].feed_forward.layers[2].bias,
+            params["blocks"][b_index]["mlp"]["c_proj"]["b"]
+        )
+
+        # 5 使用gpt模型参数params中归一化参数替换diy_gpt_model模型对应参数
+        diy_gpt_model.transformer_blocks[b_index].layer_norm1.scale = assign(
+            diy_gpt_model.transformer_blocks[b_index].layer_norm1.scale,
+            params["blocks"][b_index]["ln_1"]["g"]
+        )
+        diy_gpt_model.transformer_blocks[b_index].layer_norm1.shift = assign(
+            diy_gpt_model.transformer_blocks[b_index].layer_norm1.shift,
+            params["blocks"][b_index]["ln_1"]["b"]
+        )
+        diy_gpt_model.transformer_blocks[b_index].layer_norm2.scale = assign(
+            diy_gpt_model.transformer_blocks[b_index].layer_norm2.scale,
+            params["blocks"][b_index]["ln_2"]["g"]
+        )
+        diy_gpt_model.transformer_blocks[b_index].layer_norm2.shift = assign(
+            diy_gpt_model.transformer_blocks[b_index].layer_norm2.shift,
+            params["blocks"][b_index]["ln_2"]["b"]
+        )
+        diy_gpt_model.final_norm.scale = assign(diy_gpt_model.final_norm.scale, params["g"])
+        diy_gpt_model.final_norm.shift = assign(diy_gpt_model.final_norm.shift, params["b"])
+        diy_gpt_model.out_head.weight = assign(diy_gpt_model.out_head.weight, params["wte"])
+```
+
+【测试用例-将 OpenAI 的权重加载到 GPT 模型代码中】
+
+```python
+import tiktoken
+import torch.nn
+
+from gpt_download import download_and_load_gpt2
+from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
+from src.chapter05.test0501_p119_text_to_token_transfer_util_module import text_to_tokens_ids, token_ids_to_text
+from src.chapter05.test0503_p142_modify_text_generate_function import based_temperature_topk_generate_text_simple
+from src.chapter05.test0505_p148_load_gpt2_params_to_diy_gpt_model_module import load_weights_into_gpt
+
+# [测试用例： 将 OpenAI 的权重加载到 GPT 模型代码中]
+# 通过download_and_load_gpt2函数导入
+print("\n step2：使用 download_and_load_gpt2函数 加载gpt-2架构设置和权重参数到python会话中")
+gpt2_settings, gpt2_params = download_and_load_gpt2(
+    model_size="124M", models_dir="gpt2", is_download=False
+)
+
+print("\n\n===使用python字典指定gpt模型的配置")
+GPT_CONFIG_124M = {
+    "vocab_size": 50257,
+    "context_length": 256,
+    "emb_dim": 768,
+    "n_heads": 12,
+    "n_layers": 12,
+    "drop_rate": 0.1,
+    "qkv_bias": False
+}
+
+# 不同大小的GPT2大模型的参数量从1.24亿到15.58亿不等。
+# 核心架构相同，唯一区别是嵌入层大小-emb_dim， 以及诸如注意力头-n_heads， Transformer块的重复次数-n_layers不同
+# 字典保存不同模型尺寸的GPT模型参数
+gpt2_model_configs = {
+    "gpt2-small (124M)": {"emb_dim": 768, "n_layers": 12, "n_heads": 12},
+    "gpt2-medium (355M)": {"emb_dim": 1024, "n_layers": 24, "n_heads": 16},
+    "gpt2-large (744M)": {"emb_dim": 1280, "n_layers": 36, "n_heads": 20},
+    "gpt2-xl (1558M)": {"emb_dim": 1600, "n_layers": 48, "n_heads": 25}
+}
+# 选择gpt2-small模型参数
+model_name = "gpt2-small (124M)"
+NEW_CONFIG = GPT_CONFIG_124M.copy()
+NEW_CONFIG.update(gpt2_model_configs[model_name])
+# OpenAI的原始GPT-2模型使用1024个词元长度进行训练
+NEW_CONFIG.update({"context_length": 1024})
+# OpenAI在多头注意力模块的线性层中使用偏置向量实现查询矩阵，键矩阵和值矩阵的计算
+NEW_CONFIG.update({"qkv_bias": True})
+
+# 创建diy大模型实例
+diy_gpt_model_based_gpt2_config = DiyGPTModel(NEW_CONFIG)
+diy_gpt_model_based_gpt2_config.eval()
+
+# GPT模型实例使用随机权重初始化，所以最后一步，我们需要用gpt2模型的权重覆盖随机权重
+load_weights_into_gpt(diy_gpt_model_based_gpt2_config, gpt2_params)
+# 获取设备
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+diy_gpt_model_based_gpt2_config.to(device)
+
+# 获取分词器
+tokenizer = tiktoken.get_encoding("gpt2")
+
+# 传入使用gpt2模型参数的大模型到文本生成函数， 生成新文本
+torch.manual_seed(123)
+token_ids = based_temperature_topk_generate_text_simple(
+    gpt_model=diy_gpt_model_based_gpt2_config,
+    index_array=text_to_tokens_ids("Every effort moves you", tokenizer).to(device),
+    max_new_tokens=25,
+    context_size=NEW_CONFIG["context_length"],
+    top_k=50,
+    temperature=1.5
+)
+print("生成的新文本 = ", token_ids_to_text(token_ids, tokenizer))
+# 生成的新文本 =  Every effort moves you an will an F 2Tweet does is aF " isof little by - he'sQ, two Amentioned *-
+```
 
 
 

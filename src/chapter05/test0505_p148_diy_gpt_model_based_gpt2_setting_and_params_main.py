@@ -7,7 +7,7 @@ from src.chapter04.test0406_p107_gpt_model_module import DiyGPTModel
 # 通过download_and_load_gpt2函数导入
 print("\n step2：使用 download_and_load_gpt2函数 加载gpt-2架构设置和权重参数到python会话中")
 gpt2_settings, gpt2_params = download_and_load_gpt2(
-    model_size="124M", models_dir="gpt2", is_download=False
+    model_size="124M", models_dir="gpt2", is_download=True
 )
 
 print("\n\n===使用python字典指定gpt模型的配置")

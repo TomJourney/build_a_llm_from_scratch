@@ -10,7 +10,7 @@ from gpt_download import download_and_load_gpt2
 # 从gpt-download.py中 导入 download_and_load_gpt2函数
 print("\n step2：使用 download_and_load_gpt2函数 加载gpt-2架构设置和权重参数到python会话中")
 gpt2_settings, gpt2_params = download_and_load_gpt2(
-    model_size="124M", models_dir="gpt2", is_download=False
+    model_size="124M", models_dir="gpt2", is_download=True
 )
 # 执行上述代码-download_and_load_gpt2 函数， 将下载参数量为1.24亿的GPT-2模型的7个文件
 print("\n=== 执行上述代码-download_and_load_gpt2函数， 将下载参数量为1.24亿的GPT-2模型的7个文件，， 下载完成")
