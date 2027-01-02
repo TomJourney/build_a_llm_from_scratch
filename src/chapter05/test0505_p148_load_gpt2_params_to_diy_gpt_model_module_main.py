@@ -45,7 +45,7 @@ NEW_CONFIG.update({"qkv_bias": True})
 
 # 创建diy大模型实例
 diy_gpt_model_based_gpt2_config = DiyGPTModel(NEW_CONFIG)
-diy_gpt_model_based_gpt2_config.eval()
+diy_gpt_model_based_gpt2_config.eval() # 推理模式，关闭 dropout
 
 # GPT模型实例使用随机权重初始化，所以最后一步，我们需要用gpt2模型的权重覆盖随机权重
 load_weights_into_gpt(diy_gpt_model_based_gpt2_config, gpt2_params)
@@ -67,5 +67,6 @@ token_ids = based_temperature_topk_generate_text_simple(
     temperature=1.5
 )
 print("生成的新文本 = ", token_ids_to_text(token_ids, tokenizer))
-# 生成的新文本 =  Every effort moves you an will an F 2Tweet does is aF " isof little by - he'sQ, two Amentioned *-
-
+# 生成的新文本 =  Every effort moves you toward finding an ideal new way to practice something!
+#
+# What makes us want to be on top of that?

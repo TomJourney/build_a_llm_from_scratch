@@ -6162,7 +6162,10 @@ token_ids = based_temperature_topk_generate_text_simple(
     temperature=1.5
 )
 print("生成的新文本 = ", token_ids_to_text(token_ids, tokenizer))
-# 生成的新文本 =  Every effort moves you an will an F 2Tweet does is aF " isof little by - he'sQ, two Amentioned *-
+# 生成的新文本 =  Every effort moves you toward finding an ideal new way to practice something!
+#
+# What makes us want to be on top of that?
+
 ```
 
 
