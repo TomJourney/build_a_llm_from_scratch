@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
-# 加载数据集
+# 加载下载的数据集到 pandas
 data_file_path = Path("sms_spam_collection") / "SMSSpamCollection.tsv"
 df = pd.read_csv(
     data_file_path, sep="\t", header=None, names=["Label", "Text"]

@@ -1,11 +1,11 @@
 import pandas as pd
 
-
+# 创建平衡数据集
 def create_balanced_dataset(df):
-    # 统计垃圾消息的样本数量
+    # 统计垃圾消息spam的样本数量
     num_spam = df[df["Label"] == "spam"].shape[0]
 
-    # 随机采样非垃圾消息，使其数量与垃圾消息一致
+    # 随机采样非垃圾消息ham，使其数量与垃圾消息一致
     ham_subset = df[df["Label"] == "ham"].sample(
         num_spam, random_state=123
     )

@@ -6257,9 +6257,33 @@ download_and_unzip_spam_data(url, zip_path, extracted_path, data_file_path)
 
 使用以下代码将下载的数据集加载到 pandas DataFrame 中； 
 
+【test0601_p156_download_unzip_dataset_module_main.py】
 
+```python
+from pathlib import Path
 
+import pandas as pd
 
+# 加载下载的数据集到 pandas
+data_file_path = Path("sms_spam_collection") / "SMSSpamCollection.tsv"
+df = pd.read_csv(
+    data_file_path, sep="\t", header=None, names=["Label", "Text"]
+)
+
+print("\n\n===查看数据分布")
+print(f"数据分布 = \n", df["Label"].value_counts())
+#  Label
+# ham(非垃圾消息)     4825
+# spam(垃圾消息)      747
+# Name: count, dtype: int64
+```
+
+【代码解说】
+
+- <font color=red>问题-数据不平衡</font>：数据中“非垃圾消息”（ham）的出现频率【4825】， 远高于“垃圾消息”（spam）【747】；
+- <font color=red>创建平衡数据集：</font> 选取747个非垃圾消息，747个垃圾消息。
+
+### 【6.2.3】创建平衡数据集
 
 
 
